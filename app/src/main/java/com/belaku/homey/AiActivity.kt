@@ -119,10 +119,44 @@ class AiActivity : AppCompatActivity(), AppsAdapter.RvEvent, TextToSpeech.OnInit
         txAi.setText("Generating AI response, please wait...")
         lifecycleScope.launch {
             try {
-                val txtResponse = generativeModel.generateContent(prompt)
+                val modelsToTry = listOf("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite")
+                var responseText: String? = null
+                var lastException: Exception? = null
 
-                Toast.makeText(applicationContext, txtResponse.text, Toast.LENGTH_LONG).show()
-                txAi.setText(txtResponse.text)
+                for (modelName in modelsToTry) {
+                    var success = false
+                    val model = if (modelName == "gemini-3.8-flash") {
+                        generativeModel
+                    } else {
+                        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(modelName)
+                    }
+
+                    for (attempt in 1..3) {
+                        try {
+                            val res = model.generateContent(prompt)
+                            responseText = res.text
+                            if (!responseText.isNullOrEmpty()) {
+                                success = true
+                                break
+                            }
+                        } catch (ex: Exception) {
+                            lastException = ex
+                            val msg = (ex.message ?: "").lowercase()
+                            val isHighDemand = msg.contains("high demand") || msg.contains("overloaded") || msg.contains("503") || msg.contains("resource_exhausted")
+                            if (isHighDemand && attempt < 3) {
+                                kotlinx.coroutines.delay(1000L * attempt)
+                                continue
+                            }
+                            break
+                        }
+                    }
+                    if (success) break
+                }
+
+                val finalResponse = responseText ?: throw lastException ?: Exception("This model is currently experiencing high demand.")
+
+                Toast.makeText(applicationContext, finalResponse, Toast.LENGTH_LONG).show()
+                txAi.setText(finalResponse)
 
                 playAI.visibility = View.VISIBLE
 
@@ -131,15 +165,20 @@ class AiActivity : AppCompatActivity(), AppsAdapter.RvEvent, TextToSpeech.OnInit
                         tts.stop()
                         playAI.setImageResource(android.R.drawable.ic_media_play)
                     } else {
-                        speakLongText(txtResponse.text.toString())
+                        speakLongText(finalResponse)
                         playAI.setImageResource(android.R.drawable.ic_media_pause)
                     }
                 })
             } catch (ex: Exception) {
-                 makeToast(aiContx,"Gemini AI exception - $ex")
+                 val msg = ex.message ?: ""
+                 val errorText = if (msg.contains("high demand") || msg.contains("overloaded") || msg.contains("503")) {
+                     "The AI model is currently experiencing high demand. Please try again in a moment."
+                 } else {
+                     "Gemini AI exception - $ex"
+                 }
+                 makeToast(aiContx, errorText)
+                 txAi.setText(errorText)
             }
-
-
         }
     }
 

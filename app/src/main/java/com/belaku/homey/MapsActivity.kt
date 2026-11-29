@@ -238,7 +238,7 @@ class MapsActivity : AppCompatActivity(), OnMapReadyCallback, GoogleMap.OnMapCli
                                 if (boolMapReady && ismGoogleMapInitialized()) {
                                     addPresentMarker(LatLng(lat, lng), markerLabel)
                                 }
-                                showSnackbar(snackbarText)
+                                showSnackbar(markerLabel + " , " + snackbarText)
                             }
                         }
 

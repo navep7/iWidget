@@ -179,7 +179,6 @@ class DialogActivity : AppCompatActivity() {
 
     private lateinit var btnOk: Button
     private lateinit var btnCancel: Button
-    private lateinit var btnHistory: Button
     private lateinit var btnFoodHistoryBubble: TextView
 
     private lateinit var imgbtnShare: ImageButton
@@ -192,6 +191,7 @@ class DialogActivity : AppCompatActivity() {
     private lateinit var menu2MeasureCalories: ImageButton
     private lateinit var menu2Record: ImageButton
     private var foodPhotoUri: Uri? = null
+    private val expandedFoodEntries = mutableSetOf<Int>()
 
     private val recordAudioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
@@ -300,7 +300,6 @@ class DialogActivity : AppCompatActivity() {
         llButtons = findViewById(R.id.ll_buttons)
         btnOk = findViewById(R.id.btn_dialog_ok)
         btnCancel = findViewById(R.id.btn_dialog_cancel)
-        btnHistory = findViewById(R.id.btn_dialog_history)
         imgbtnShare = findViewById(R.id.imgbtn_dialog_share)
 
         menuReminders = findViewById(R.id.menu_reminders)
@@ -585,7 +584,6 @@ class DialogActivity : AppCompatActivity() {
 
                     if (fetchedTweets.isNotEmpty()) {
                         val tw = fetchedTweets.random()
-                        makeToast(applicationContext, tw)
                         txContent.text = tw
                         updateWidget()
                     } else {
@@ -1939,7 +1937,6 @@ class DialogActivity : AppCompatActivity() {
         btnOk.visibility = View.VISIBLE
         imgbtnShare.visibility = View.VISIBLE
         btnCancel.visibility = View.GONE
-        btnHistory.visibility = View.GONE
 
         val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
         val todayStr = java.time.LocalDate.now().toString()
@@ -1954,20 +1951,124 @@ class DialogActivity : AppCompatActivity() {
         }
 
         val totalCalories = entries.sumOf { it.calories }
+        val weightKgInt = prefs.getInt("userWeightKg", 70)
+        val heightCmInt = prefs.getInt("userHeightCm", 170)
+        val weightKg = weightKgInt.toDouble()
+        val heightCm = heightCmInt.toDouble()
 
-        val sb = StringBuilder()
-        sb.append("📅 Today's Food Log ($todayStr)\n")
-        sb.append("Total Consumed: $totalCalories kcal\n\n")
+        val ssb = android.text.SpannableStringBuilder()
+        val settingsPrompt = "⚙️ Update Weight & Height (${weightKgInt}kg, ${heightCmInt}cm)\n"
+        val settingsStart = ssb.length
+        ssb.append(settingsPrompt)
+        ssb.setSpan(object : android.text.style.ClickableSpan() {
+            override fun onClick(widget: View) {
+                showWeightHeightDialog()
+            }
+            override fun updateDrawState(ds: android.text.TextPaint) {
+                super.updateDrawState(ds)
+                ds.isUnderlineText = true
+                ds.color = resources.getColor(android.R.color.holo_blue_light, theme)
+            }
+        }, settingsStart, settingsStart + settingsPrompt.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+        ssb.append("📅 Today's Food Log ($todayStr)\n\n")
         if (entries.isEmpty()) {
-            sb.append("No food items logged yet today.")
+            ssb.append("No food items logged yet today.\n\n")
         } else {
             for ((index, entry) in entries.withIndex()) {
-                sb.append("${index + 1}. [${entry.timestamp}] +${entry.calories} kcal\n")
-                sb.append("   ${entry.description}\n\n")
+                val isExpanded = expandedFoodEntries.contains(index)
+                val headerText = "${index + 1}. [${entry.timestamp}] +${entry.calories} kcal  ${if (isExpanded) "▲" else "▼"}\n"
+                val start = ssb.length
+                ssb.append(headerText)
+                if (isExpanded) {
+                    val indentedDetails = entry.description.lines().joinToString("\n") { "   $it" }
+                    ssb.append("$indentedDetails\n\n")
+                } else {
+                    ssb.append("\n")
+                }
+
+                ssb.setSpan(object : android.text.style.ClickableSpan() {
+                    override fun onClick(widget: View) {
+                        if (expandedFoodEntries.contains(index)) {
+                            expandedFoodEntries.remove(index)
+                        } else {
+                            expandedFoodEntries.add(index)
+                        }
+                        showFoodHistory()
+                    }
+                    override fun updateDrawState(ds: android.text.TextPaint) {
+                        super.updateDrawState(ds)
+                        ds.isUnderlineText = false
+                        ds.color = resources.getColor(android.R.color.white, theme)
+                    }
+                }, start, start + headerText.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        txContent.text = sb.toString()
+        val bmr = (10.0 * weightKg) + (6.25 * heightCm) - 78.0
+        val baselineMaintenance = (bmr * 1.2).toInt() // Sedentary maintenance (BMR * 1.2)
+
+        val strideLengthCm = heightCm * 0.414
+        val distanceKm = (stepsToday * strideLengthCm) / 100_000.0
+        val distanceMiles = distanceKm * 0.621371
+        val weightLbs = weightKg * 2.20462
+        val burntCalories = (distanceMiles * weightLbs * 0.57).toInt()
+
+        val totalExpenditure = baselineMaintenance + burntCalories
+        val netDifference = totalCalories - totalExpenditure // Negative = Deficit, Positive = Surplus
+        val weightChangeKg = java.lang.Math.abs(netDifference) / 7700.0
+
+        val weightChangeText = if (netDifference <= 0) {
+            "Deficit: ${java.lang.Math.abs(netDifference)} kcal (-${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Loss)"
+        } else {
+            "Surplus: +${netDifference} kcal (+${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Gain)"
+        }
+
+        ssb.append("🔥 Total Consumed: $totalCalories kcal | Burnt: $burntCalories kcal\n")
+        ssb.append("⚖️ Daily Balance: $weightChangeText")
+        txContent.text = ssb
+        txContent.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun showWeightHeightDialog() {
+        val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
+        val currentWeight = prefs.getInt("userWeightKg", 70)
+        val currentHeight = prefs.getInt("userHeightCm", 170)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 32)
+        }
+
+        val weightInput = EditText(this).apply {
+            hint = "Weight (kg)"
+            setText(currentWeight.toString())
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val heightInput = EditText(this).apply {
+            hint = "Height (cm)"
+            setText(currentHeight.toString())
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+
+        layout.addView(weightInput)
+        layout.addView(heightInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Set Weight & Height")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val w = weightInput.text.toString().toIntOrNull() ?: currentWeight
+                val h = heightInput.text.toString().toIntOrNull() ?: currentHeight
+                prefs.edit()
+                    .putInt("userWeightKg", w)
+                    .putInt("userHeightCm", h)
+                    .apply()
+                makeToast(this, "Updated: ${w}kg, ${h}cm")
+                showFoodHistory()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun analyzeFoodCalories(uri: Uri) {
@@ -2017,35 +2118,6 @@ class DialogActivity : AppCompatActivity() {
         btnOk.visibility = View.VISIBLE
         imgbtnShare.visibility = View.VISIBLE
         btnCancel.visibility = View.GONE
-        btnHistory.visibility = View.VISIBLE
-        btnHistory.setOnClickListener {
-            val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
-            val todayStr = java.time.LocalDate.now().toString()
-            val entriesKey = "food_entries_$todayStr"
-            val gson = com.google.gson.Gson()
-            val type = object : com.google.gson.reflect.TypeToken<ArrayList<FoodEntry>>() {}.type
-            val existingJson = prefs.getString(entriesKey, null)
-            val entries: ArrayList<FoodEntry> = if (existingJson != null) {
-                gson.fromJson(existingJson, type) ?: ArrayList()
-            } else {
-                ArrayList()
-            }
-
-            val totalCalories = entries.sumOf { it.calories }
-
-            val sb = StringBuilder()
-            sb.append("📅 Today's Food Log ($todayStr)\n")
-            sb.append("Total Consumed: $totalCalories kcal\n\n")
-            if (entries.isEmpty()) {
-                sb.append("No food items logged yet today.")
-            } else {
-                for ((index, entry) in entries.withIndex()) {
-                    sb.append("${index + 1}. [${entry.timestamp}] +${entry.calories} kcal\n")
-                    sb.append("   ${entry.description}\n\n")
-                }
-            }
-            txContent.text = sb.toString()
-        }
 
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
@@ -2074,8 +2146,10 @@ class DialogActivity : AppCompatActivity() {
                 txContent.layoutParams = loadedParams
 
                 if (!responseText.isNullOrEmpty()) {
-                    txContent.text = responseText
                     val calories = parseCalories(responseText)
+                    val summarizedText = summarizeFoodResponse(responseText, calories)
+                    txContent.text = summarizedText
+
                     val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
                     val todayStr = java.time.LocalDate.now().toString()
                     val entriesKey = "food_entries_$todayStr"
@@ -2089,11 +2163,11 @@ class DialogActivity : AppCompatActivity() {
                     }
 
                     val timeStr = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-                    val shortDesc = responseText.take(80).replace("\n", " ") + if (responseText.length > 80) "..." else ""
+                    val fullResponseText = summarizedText
                     
-                    val isDuplicate = entries.any { it.description == shortDesc && it.calories == (if (calories > 0) calories else 0) }
+                    val isDuplicate = entries.any { it.description == fullResponseText && it.calories == (if (calories > 0) calories else 0) }
                     if (!isDuplicate) {
-                        entries.add(FoodEntry(timeStr, shortDesc, if (calories > 0) calories else 0))
+                        entries.add(FoodEntry(timeStr, fullResponseText, if (calories > 0) calories else 0))
                         val updatedJson = gson.toJson(entries)
                         prefs.edit().putString(entriesKey, updatedJson).apply()
 
@@ -2118,6 +2192,8 @@ class DialogActivity : AppCompatActivity() {
                 val msg = ex.message ?: ""
                 if (msg.contains("403") || msg.contains("Permission denied")) {
                     txContent.text = "Gemini API Access Denied (HTTP 403).\n\nTo resolve this:\n1. Go to Google Cloud Console or Google AI Studio.\n2. Enable the 'Generative Language API' for your project/API key."
+                } else if (msg.contains("high demand") || msg.contains("overloaded") || msg.contains("503") || msg.contains("resource_exhausted")) {
+                    txContent.text = "The AI model is currently experiencing high demand.\n\nPlease try again in a few moments."
                 } else {
                     txContent.text = "Error analyzing food: ${ex.localizedMessage ?: ex.message}"
                 }
@@ -2141,6 +2217,60 @@ class DialogActivity : AppCompatActivity() {
         }
         val fallback = Regex("(\\d{2,4})").find(text)
         return fallback?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    }
+
+    private fun cleanFoodName(raw: String): String {
+        var name = raw
+            .replace(Regex("#{1,6}\\s*"), "")
+            .replace(Regex("\\*\\*|__|\\*|_"), "")
+            .replace(Regex("(?i)^(food\\s*item[s]?|identified\\s*food\\s*item[s]?|food|portion\\s*size|item|description)\\s*[:\\-\\s]*"), "")
+            .trim()
+
+        if (name.isEmpty() || name.length < 2 || name.lowercase().contains("food item") || name.lowercase().contains("identified food")) {
+            return ""
+        }
+        return name
+    }
+
+    private fun summarizeFoodResponse(text: String, calories: Int): String {
+        val lines = text.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .filter { line ->
+                val lower = line.lowercase()
+                !lower.startsWith("based on") &&
+                !lower.startsWith("here is") &&
+                !lower.startsWith("sure") &&
+                !lower.startsWith("i can") &&
+                !lower.startsWith("the image")
+            }
+
+        var foodItem = ""
+        for (line in lines) {
+            val cleaned = cleanFoodName(line.removePrefix("-").removePrefix("*").removePrefix("•").trim())
+            if (cleaned.isNotEmpty() && !cleaned.lowercase().contains("calories") && !cleaned.lowercase().contains("macronutrient")) {
+                foodItem = cleaned
+                break
+            }
+        }
+        if (foodItem.isEmpty()) {
+            foodItem = lines.firstOrNull()?.let { cleanFoodName(it.removePrefix("-").removePrefix("*").removePrefix("•").trim()) } ?: "Food Item"
+            if (foodItem.isEmpty()) foodItem = "Food Item"
+        }
+
+        return buildString {
+            append("🍽️ Food: $foodItem\n")
+            if (calories > 0) {
+                append("🔥 Estimated Calories: $calories kcal\n")
+            }
+            for (line in lines) {
+                val cleanLine = line.removePrefix("-").removePrefix("*").removePrefix("•").trim()
+                val cleanedName = cleanFoodName(cleanLine)
+                if (cleanedName.isNotEmpty() && !cleanedName.equals(foodItem, ignoreCase = true) && !cleanedName.lowercase().contains("calories")) {
+                    append("• $cleanedName\n")
+                }
+            }
+        }.trim()
     }
 
     private fun getSigningCertSha1(): String {
@@ -2170,16 +2300,39 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private suspend fun callGeminiApi(bitmap: Bitmap, prompt: String): String = withContext(Dispatchers.IO) {
-        val model = Firebase.ai(backend = GenerativeBackend.googleAI())
-            .generativeModel("gemini-3.8-flash")
+        val modelsToTry = listOf("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite")
+        var lastException: Exception? = null
 
-        val contentPrompt = content {
-            image(bitmap)
-            text(prompt)
+        for (modelName in modelsToTry) {
+            val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                .generativeModel(modelName)
+
+            for (attempt in 1..3) {
+                try {
+                    val contentPrompt = content {
+                        image(bitmap)
+                        text(prompt)
+                    }
+
+                    val response = model.generateContent(contentPrompt)
+                    val textRes = response.text
+                    if (!textRes.isNullOrEmpty()) {
+                        return@withContext textRes
+                    }
+                } catch (ex: Exception) {
+                    lastException = ex
+                    val msg = (ex.message ?: "").lowercase()
+                    val isHighDemand = msg.contains("high demand") || msg.contains("overloaded") || msg.contains("503") || msg.contains("resource_exhausted")
+
+                    if (isHighDemand && attempt < 3) {
+                        kotlinx.coroutines.delay(1000L * attempt)
+                        continue
+                    }
+                    break
+                }
+            }
         }
-
-        val response = model.generateContent(contentPrompt)
-        response.text ?: throw Exception("No response text from Gemini API.")
+        throw lastException ?: Exception("This model is currently experiencing high demand.")
     }
 
     private fun loadOrientedBitmap(uri: Uri): Bitmap? {

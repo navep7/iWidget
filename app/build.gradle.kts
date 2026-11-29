@@ -15,8 +15,8 @@ android {
         minSdk = 30
         //noinspection OldTargetApi
         targetSdk = 37
-        versionCode = 216
-        versionName = "216.0"
+        versionCode = 218
+        versionName = "218.0"
 
         renderscriptTargetApi = 18
         renderscriptSupportModeEnabled = true
