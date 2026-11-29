@@ -85,19 +85,20 @@ class StepsAdapter(
         val strDurationCycle = formatDuration(durationMillisCycle)
         strDurationTravel = formatDuration(durationMillisTravel)
 
-        val foodCaloriesToday = NewAppWidget.getFoodCaloriesToday(contx)
+        val targetDate = LocalDate.now().plusDays((realPosition - currentDayIndex).toLong())
+        val foodCaloriesForDay = NewAppWidget.getFoodCaloriesForDate(contx, targetDate)
         holder.txTitle.text = days[realPosition]
        // makeToast(contx, "StA ~ " + strT)
         if (strT == "walk") {
             holder.txSteps.text = "$steps steps\n~ $km km\n~ $kCal kCal\nWalk: $strDurationWalk\nRun: $strDurationRun\nCycle: $strDurationCycle"
             holder.txActiveDuration.visibility = View.VISIBLE
-            holder.txActiveDuration.text = "Total / Burnt: $foodCaloriesToday / $kCal kcal"
+            holder.txActiveDuration.text = "Consumed | Burnt: $foodCaloriesForDay | $kCal kcal"
             holder.progressSteps.max = 10000
         }
         else {
             holder.txSteps.text = "Max ~ ${stepsData[realPosition]} KmpH"
             holder.txActiveDuration.visibility = View.VISIBLE
-            holder.txActiveDuration.text = "Total / Burnt: $foodCaloriesToday / $kCal kcal"
+            holder.txActiveDuration.text = "Consumed | Burnt: $foodCaloriesForDay | $kCal kcal"
             holder.progressSteps.max = 125
         }
 

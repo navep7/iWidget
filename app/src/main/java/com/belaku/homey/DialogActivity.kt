@@ -179,6 +179,8 @@ class DialogActivity : AppCompatActivity() {
 
     private lateinit var btnOk: Button
     private lateinit var btnCancel: Button
+    private lateinit var btnHistory: Button
+    private lateinit var btnFoodHistoryBubble: TextView
 
     private lateinit var imgbtnShare: ImageButton
     private lateinit var menuReminders: ImageButton
@@ -298,6 +300,7 @@ class DialogActivity : AppCompatActivity() {
         llButtons = findViewById(R.id.ll_buttons)
         btnOk = findViewById(R.id.btn_dialog_ok)
         btnCancel = findViewById(R.id.btn_dialog_cancel)
+        btnHistory = findViewById(R.id.btn_dialog_history)
         imgbtnShare = findViewById(R.id.imgbtn_dialog_share)
 
         menuReminders = findViewById(R.id.menu_reminders)
@@ -307,6 +310,7 @@ class DialogActivity : AppCompatActivity() {
         menuAi = findViewById(R.id.menu_ai)
         menu2AugmentedMeasurement = findViewById(R.id.menu2_imgbtn_augmented_measurement)
         menu2MeasureCalories = findViewById(R.id.menu2_imgbtn_measure_calories)
+        btnFoodHistoryBubble = findViewById(R.id.btn_food_history_bubble)
         menu2Record = findViewById(R.id.menu2_imgbtn_record)
 
          val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -383,6 +387,10 @@ class DialogActivity : AppCompatActivity() {
             } else {
                 foodCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             }
+        }
+
+        btnFoodHistoryBubble.setOnClickListener {
+            showFoodHistory()
         }
 
         menu2Record.setOnClickListener {
@@ -1910,10 +1918,65 @@ class DialogActivity : AppCompatActivity() {
         }
     }
 
+    private fun showFoodHistory() {
+        llMenu.visibility = View.GONE
+        txTitle.text = "Food Calorie History"
+        txTitle.visibility = View.VISIBLE
+
+        txContent.visibility = View.VISIBLE
+        txContent.gravity = Gravity.START or Gravity.TOP
+        txContent.movementMethod = ScrollingMovementMethod()
+        val contentParams = RelativeLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            addRule(RelativeLayout.BELOW, R.id.tx_dialog_title)
+            setMargins(16, 8, 16, 16)
+        }
+        txContent.layoutParams = contentParams
+
+        llButtons.visibility = View.VISIBLE
+        btnOk.visibility = View.VISIBLE
+        imgbtnShare.visibility = View.VISIBLE
+        btnCancel.visibility = View.GONE
+        btnHistory.visibility = View.GONE
+
+        val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
+        val todayStr = java.time.LocalDate.now().toString()
+        val entriesKey = "food_entries_$todayStr"
+        val gson = com.google.gson.Gson()
+        val type = object : com.google.gson.reflect.TypeToken<ArrayList<FoodEntry>>() {}.type
+        val existingJson = prefs.getString(entriesKey, null)
+        val entries: ArrayList<FoodEntry> = if (existingJson != null) {
+            gson.fromJson(existingJson, type) ?: ArrayList()
+        } else {
+            ArrayList()
+        }
+
+        val totalCalories = entries.sumOf { it.calories }
+
+        val sb = StringBuilder()
+        sb.append("📅 Today's Food Log ($todayStr)\n")
+        sb.append("Total Consumed: $totalCalories kcal\n\n")
+        if (entries.isEmpty()) {
+            sb.append("No food items logged yet today.")
+        } else {
+            for ((index, entry) in entries.withIndex()) {
+                sb.append("${index + 1}. [${entry.timestamp}] +${entry.calories} kcal\n")
+                sb.append("   ${entry.description}\n\n")
+            }
+        }
+        txContent.text = sb.toString()
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     private fun analyzeFoodCalories(uri: Uri) {
         llMenu.visibility = View.GONE
         txTitle.text = "Food Calorie Analysis"
         txTitle.visibility = View.VISIBLE
+
+        val pbFoodLoading = findViewById<ProgressBar>(R.id.pb_food_loading)
+        pbFoodLoading?.visibility = View.VISIBLE
 
         val bitmap = loadOrientedBitmap(uri)
         if (bitmap != null) {
@@ -1945,7 +2008,7 @@ class DialogActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            addRule(RelativeLayout.BELOW, R.id.tx_dialog_title)
+            addRule(RelativeLayout.BELOW, R.id.pb_food_loading)
             setMargins(16, 8, 16, 16)
         }
         txContent.layoutParams = contentParams
@@ -1954,6 +2017,35 @@ class DialogActivity : AppCompatActivity() {
         btnOk.visibility = View.VISIBLE
         imgbtnShare.visibility = View.VISIBLE
         btnCancel.visibility = View.GONE
+        btnHistory.visibility = View.VISIBLE
+        btnHistory.setOnClickListener {
+            val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
+            val todayStr = java.time.LocalDate.now().toString()
+            val entriesKey = "food_entries_$todayStr"
+            val gson = com.google.gson.Gson()
+            val type = object : com.google.gson.reflect.TypeToken<ArrayList<FoodEntry>>() {}.type
+            val existingJson = prefs.getString(entriesKey, null)
+            val entries: ArrayList<FoodEntry> = if (existingJson != null) {
+                gson.fromJson(existingJson, type) ?: ArrayList()
+            } else {
+                ArrayList()
+            }
+
+            val totalCalories = entries.sumOf { it.calories }
+
+            val sb = StringBuilder()
+            sb.append("📅 Today's Food Log ($todayStr)\n")
+            sb.append("Total Consumed: $totalCalories kcal\n\n")
+            if (entries.isEmpty()) {
+                sb.append("No food items logged yet today.")
+            } else {
+                for ((index, entry) in entries.withIndex()) {
+                    sb.append("${index + 1}. [${entry.timestamp}] +${entry.calories} kcal\n")
+                    sb.append("   ${entry.description}\n\n")
+                }
+            }
+            txContent.text = sb.toString()
+        }
 
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
@@ -1961,29 +2053,68 @@ class DialogActivity : AppCompatActivity() {
             try {
                 val currentBitmap = bitmap ?: loadOrientedBitmap(uri)
                 if (currentBitmap == null) {
+                    pbFoodLoading?.visibility = View.GONE
                     txContent.text = "Failed to load captured food image."
                     return@launch
                 }
 
-                val scaledBitmap = scaleBitmapDown(currentBitmap, 1024)
+                val scaledBitmap = scaleBitmapDown(currentBitmap, 512)
                 val prompt = "Identify the food item(s) in this photo. Estimate portion size, calculate total calories, and provide a breakdown of macronutrients (protein, carbs, fat). Present the response clearly with bullet points."
 
                 val responseText = callGeminiApi(scaledBitmap, prompt)
 
+                pbFoodLoading?.visibility = View.GONE
+                val loadedParams = RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    addRule(RelativeLayout.BELOW, R.id.tx_dialog_title)
+                    setMargins(16, 8, 16, 16)
+                }
+                txContent.layoutParams = loadedParams
+
                 if (!responseText.isNullOrEmpty()) {
                     txContent.text = responseText
                     val calories = parseCalories(responseText)
-                    if (calories > 0) {
-                        val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
-                        val todayKey = "food_calories_" + java.time.LocalDate.now().toString()
-                        val currentTotal = prefs.getInt(todayKey, 0)
-                        prefs.edit().putInt(todayKey, currentTotal + calories).apply()
+                    val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
+                    val todayStr = java.time.LocalDate.now().toString()
+                    val entriesKey = "food_entries_$todayStr"
+                    val gson = com.google.gson.Gson()
+                    val type = object : com.google.gson.reflect.TypeToken<ArrayList<FoodEntry>>() {}.type
+                    val existingJson = prefs.getString(entriesKey, null)
+                    val entries: ArrayList<FoodEntry> = if (existingJson != null) {
+                        gson.fromJson(existingJson, type) ?: ArrayList()
+                    } else {
+                        ArrayList()
+                    }
+
+                    val timeStr = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                    val shortDesc = responseText.take(80).replace("\n", " ") + if (responseText.length > 80) "..." else ""
+                    
+                    val isDuplicate = entries.any { it.description == shortDesc && it.calories == (if (calories > 0) calories else 0) }
+                    if (!isDuplicate) {
+                        entries.add(FoodEntry(timeStr, shortDesc, if (calories > 0) calories else 0))
+                        val updatedJson = gson.toJson(entries)
+                        prefs.edit().putString(entriesKey, updatedJson).apply()
+
+                        val totalCalories = entries.sumOf { it.calories }
+                        prefs.edit().putInt("food_calories_$todayStr", totalCalories).apply()
                     }
                 } else {
                     txContent.text = "Unable to estimate calories for this image."
                 }
             } catch (ex: Exception) {
                 ex.printStackTrace()
+                pbFoodLoading?.visibility = View.GONE
+                val loadedParams = RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    addRule(RelativeLayout.BELOW, R.id.tx_dialog_title)
+                    setMargins(16, 8, 16, 16)
+                }
+                txContent.layoutParams = loadedParams
+
                 val msg = ex.message ?: ""
                 if (msg.contains("403") || msg.contains("Permission denied")) {
                     txContent.text = "Gemini API Access Denied (HTTP 403).\n\nTo resolve this:\n1. Go to Google Cloud Console or Google AI Studio.\n2. Enable the 'Generative Language API' for your project/API key."
@@ -1996,14 +2127,20 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private fun parseCalories(text: String): Int {
-        val regex = Regex("(?i)(?:total\\s+calories|calories|kcal|cal)[:\\s]*(\\d+)")
-        val match = regex.find(text)
-        if (match != null) {
-            return match.groupValues[1].toIntOrNull() ?: 0
+        val patterns = listOf(
+            Regex("(?i)(?:total\\s+calories|estimated\\s+calories|calories|kcal|cal)[:\\s]*(\\d+)"),
+            Regex("(?i)(\\d+)\\s*(?:kcal|calories|cal|kCal)"),
+            Regex("(?i)(?:approx\\.?|around)\\s*(\\d+)\\s*(?:kcal|calories|cal)")
+        )
+        for (pattern in patterns) {
+            val match = pattern.find(text)
+            if (match != null) {
+                val value = match.groupValues[1].toIntOrNull()
+                if (value != null && value > 0) return value
+            }
         }
-        val fallbackRegex = Regex("(?i)(\\d+)\\s*(?:kcal|calories|cal|kCal)")
-        val fallbackMatch = fallbackRegex.find(text)
-        return fallbackMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val fallback = Regex("(\\d{2,4})").find(text)
+        return fallback?.groupValues?.get(1)?.toIntOrNull() ?: 0
     }
 
     private fun getSigningCertSha1(): String {
@@ -2033,87 +2170,16 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private suspend fun callGeminiApi(bitmap: Bitmap, prompt: String): String = withContext(Dispatchers.IO) {
-        val keys = listOf(
-            "",
-            ""
-        )
-        val models = listOf("gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro")
+        val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+            .generativeModel("gemini-3.8-flash")
 
-        val outputStream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, outputStream)
-        val base64Image = Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
-
-        val jsonBody = JSONObject().apply {
-            put("contents", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("parts", JSONArray().apply {
-                        put(JSONObject().apply {
-                            put("text", prompt)
-                        })
-                        put(JSONObject().apply {
-                            put("inline_data", JSONObject().apply {
-                                put("mime_type", "image/jpeg")
-                                put("data", base64Image)
-                            })
-                        })
-                    })
-                })
-            })
+        val contentPrompt = content {
+            image(bitmap)
+            text(prompt)
         }
 
-        val mediaType = "application/json; charset=utf-8".toMediaType()
-        val requestBody = jsonBody.toString().toRequestBody(mediaType)
-        val client = OkHttpClient()
-
-        val pkgName = packageName
-        val certSha1 = getSigningCertSha1()
-
-        var lastError = ""
-
-        for (apiKey in keys) {
-            for (model in models) {
-                var attempts = 0
-                while (attempts < 3) {
-                    try {
-                        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-                        val reqBuilder = Request.Builder()
-                            .url(url)
-                            .header("X-Android-Package", pkgName)
-
-                        if (certSha1.isNotEmpty()) {
-                            reqBuilder.header("X-Android-Cert", certSha1)
-                        }
-
-                        val request = reqBuilder.post(requestBody).build()
-
-                        client.newCall(request).execute().use { response ->
-                            val responseBodyStr = response.body?.string() ?: ""
-                            if (response.isSuccessful) {
-                                val jsonResponse = JSONObject(responseBodyStr)
-                                val candidates = jsonResponse.optJSONArray("candidates")
-                                if (candidates != null && candidates.length() > 0) {
-                                    val contentObj = candidates.getJSONObject(0).optJSONObject("content")
-                                    val parts = contentObj?.optJSONArray("parts")
-                                    if (parts != null && parts.length() > 0) {
-                                        val textResult = parts.getJSONObject(0).optString("text", "")
-                                        if (textResult.isNotBlank()) {
-                                            return@withContext textResult
-                                        }
-                                    }
-                                }
-                            } else {
-                                lastError = "HTTP ${response.code}: $responseBodyStr"
-                            }
-                        }
-                    } catch (e: Exception) {
-                        lastError = e.message ?: e.toString()
-                    }
-                    attempts++
-                    kotlinx.coroutines.delay(1000L * attempts)
-                }
-            }
-        }
-        throw Exception(if (lastError.isNotBlank()) lastError else "Failed to connect to Gemini API.")
+        val response = model.generateContent(contentPrompt)
+        response.text ?: throw Exception("No response text from Gemini API.")
     }
 
     private fun loadOrientedBitmap(uri: Uri): Bitmap? {
@@ -2165,3 +2231,9 @@ class DialogActivity : AppCompatActivity() {
         countDownTimer?.cancel()
     }
 }
+
+data class FoodEntry(
+    val timestamp: String,
+    val description: String,
+    val calories: Int
+)

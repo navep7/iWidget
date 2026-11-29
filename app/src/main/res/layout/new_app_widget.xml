@@ -1097,8 +1097,8 @@
                         android:layout_height="wrap_content"
                         android:background="@android:color/transparent"
                         android:src="@android:drawable/ic_menu_info_details"
-                        android:layout_toRightOf="@+id/tx_active_duration"
-                        android:layout_below="@+id/ll_chronometers" />
+                        android:layout_alignParentStart="true"
+                        android:layout_alignParentTop="true"/>
 
                     <TextView
                         android:id="@+id/tx_active_duration"

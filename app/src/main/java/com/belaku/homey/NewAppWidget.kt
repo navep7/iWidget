@@ -1160,7 +1160,7 @@ class NewAppWidget : AppWidgetProvider() {
 
         val foodCaloriesToday = getFoodCaloriesToday(widgetContext)
         val burntCalories = calculateCaloriesFromSteps(stepsToday, weightKg, heightCm).toInt()
-        remoteViews?.setTextViewText(R.id.tx_active_duration, "Total / Burnt: $foodCaloriesToday / $burntCalories kcal")
+        remoteViews?.setTextViewText(R.id.tx_active_duration, "Consumed | Burnt: $foodCaloriesToday | $burntCalories kcal")
 
         var durationMillisTravel = sharedPreferences.getLong(dayKey + "_travel_duration", 0L)
         val baseTimeT = sharedPreferences.getLong("speedChr", 0L)
@@ -2534,10 +2534,14 @@ class NewAppWidget : AppWidgetProvider() {
         lateinit var appWidM: AppWidgetManager
         lateinit var mAppWidgetIds: IntArray
 
-        fun getFoodCaloriesToday(context: Context): Int {
+        fun getFoodCaloriesForDate(context: Context, date: LocalDate): Int {
             val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
-            val todayKey = "food_calories_" + LocalDate.now().toString()
-            return prefs.getInt(todayKey, 0)
+            val key = "food_calories_" + date.toString()
+            return prefs.getInt(key, 0)
+        }
+
+        fun getFoodCaloriesToday(context: Context): Int {
+            return getFoodCaloriesForDate(context, LocalDate.now())
         }
 
         fun isblurWallBitmapInitialized(): Boolean {

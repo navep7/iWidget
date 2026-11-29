@@ -52,6 +52,15 @@
         android:layout_margin="8dp"
         android:visibility="gone"/>
 
+    <ProgressBar
+        android:id="@+id/pb_food_loading"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_below="@+id/tx_dialog_title"
+        android:layout_centerHorizontal="true"
+        android:layout_margin="16dp"
+        android:visibility="gone"/>
+
 
     <LinearLayout
         android:id="@+id/ll_menu"
@@ -149,16 +158,37 @@
             android:padding="10dp"
             android:contentDescription="AR Measurement" />
 
-        <ImageButton
-            android:id="@+id/menu2_imgbtn_measure_calories"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:layout_margin="10dp"
-            android:src="@drawable/ic_food_calories"
-            android:background="@drawable/rounded_corner_gray"
-            android:scaleType="fitXY"
-            android:padding="10dp"
-            android:contentDescription="Measure Calories" />
+        <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="10dp">
+
+            <ImageButton
+                android:id="@+id/menu2_imgbtn_measure_calories"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
+                android:src="@drawable/ic_food_calories"
+                android:background="@drawable/rounded_corner_gray"
+                android:scaleType="fitXY"
+                android:padding="10dp"
+                android:contentDescription="Measure Calories" />
+
+            <TextView
+                android:id="@+id/btn_food_history_bubble"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="top|end"
+                android:background="@drawable/circular_tx_selected"
+                android:gravity="center"
+                android:text="🕒"
+                android:textColor="@android:color/white"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:elevation="4dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Food History" />
+        </FrameLayout>
 
         <ImageButton
             android:id="@+id/menu2_imgbtn_record"
@@ -287,6 +317,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"/>
+
+        <Button
+            android:id="@+id/btn_dialog_history"
+            style="?attr/materialButtonOutlinedStyle"
+            android:text="History"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:visibility="gone"/>
 
     </LinearLayout>
 
