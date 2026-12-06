@@ -81,10 +81,12 @@ import java.security.MessageDigest
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.sin
+import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.model.BitmapDescriptor
@@ -111,14 +113,15 @@ import java.util.Locale
 
 class StepsService : Service() {
 
-
-
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
 
     private lateinit var mSensorEventListener: SensorEventListener
     lateinit var stepCounterSensor: Sensor
     lateinit var sensorManager: SensorManager
+
+    private lateinit var fusedLocationProviderClient: FusedLocationProviderClient
+    private lateinit var locationCallback: LocationCallback
 
     override fun onBind(p0: Intent?): IBinder? {
         return null
@@ -139,58 +142,54 @@ class StepsService : Service() {
             applicationContext.startActivity(intent.setFlags(FLAG_ACTIVITY_NEW_TASK))
         }
 
-        val locationRequest = LocationRequest.create()
-        locationRequest.setInterval(10000)
-        locationRequest.setSmallestDisplacement(3f)
-        locationRequest.setFastestInterval(10000)
-        locationRequest.setPriority(LocationRequest.PRIORITY_BALANCED_POWER_ACCURACY)
+        fusedLocationProviderClient = LocationServices.getFusedLocationProviderClient(this)
 
-        var fusedLocationProviderClient = LocationServices.getFusedLocationProviderClient(this)
+        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 10000L)
+            .setMinUpdateIntervalMillis(10000L)
+            .setMinUpdateDistanceMeters(3f)
+            .build()
 
-        fusedLocationProviderClient.requestLocationUpdates(
-            locationRequest,
-            object : LocationCallback(), GoogleMap.OnMarkerClickListener {
-                override fun onLocationResult(locationResult: LocationResult) {
-                    mLocationResult = locationResult
-                    val location = locationResult.lastLocation
-                    if (location != null) {
+        locationCallback = object : LocationCallback() {
+            override fun onLocationResult(locationResult: LocationResult) {
+                mLocationResult = locationResult
+                val location = locationResult.lastLocation ?: return
 
-                        if (location.hasSpeed()) {
-                            val speedInMps = location.speed // Speed in meters/second
+                if (location.hasSpeed()) {
+                    val speedInMps = location.speed // Speed in meters/second
 
-                            // Convert to km/h (optional)
-                            speedInKmph = (speedInMps * 3.6).toInt()
-                            //    speedR(speedInKmph.toString())
+                    // Convert to km/h
+                    speedInKmph = (speedInMps * 3.6).toInt()
 
-                            if (speedInKmph >= 18 && presentActivityState != "TRAVEL" && presentActivityState != "WALKING" && presentActivityState != "RUNNING") {
-                                switchToTravelState(applicationContext)
-                            }
-                        }
-
-
-                        if (!isSharedPreferencesInitialized()) {
-                            sharedPreferences =
-                                getSharedPreferences("UserPreferences", MODE_PRIVATE)
-                            sharedPreferencesEditor = sharedPreferences.edit()
-                        }
-
-                        if (!sharedPreferences.getBoolean("boolWeather", false)) {
-                            sharedPreferencesEditor.putBoolean("boolWeather", true).apply()
-                            getWeatherData(LatLng(location.latitude, location.longitude))
-                        }
-
-                        currentLocation = location
-
-                        getAddress(location.latitude, location.longitude)
+                    if (speedInKmph >= 18 && presentActivityState != "TRAVEL" && presentActivityState != "WALKING" && presentActivityState != "RUNNING") {
+                        switchToTravelState(applicationContext)
                     }
                 }
 
-                override fun onMarkerClick(p0: Marker): Boolean {
-                    return true
+                if (!isSharedPreferencesInitialized()) {
+                    sharedPreferences = getSharedPreferences("UserPreferences", MODE_PRIVATE)
+                    sharedPreferencesEditor = sharedPreferences.edit()
                 }
-            },
-            Looper.getMainLooper()
-        )
+
+                if (!sharedPreferences.getBoolean("boolWeather", false)) {
+                    sharedPreferencesEditor.putBoolean("boolWeather", true).apply()
+                    getWeatherData(LatLng(location.latitude, location.longitude))
+                }
+
+                currentLocation = location
+                getAddress(location.latitude, location.longitude)
+            }
+        }
+
+        try {
+            fusedLocationProviderClient.requestLocationUpdates(
+                locationRequest,
+                locationCallback,
+                Looper.getMainLooper()
+            )
+        } catch (e: SecurityException) {
+            Log.e("StepsService", "SecurityException requesting location updates", e)
+            e.printStackTrace()
+        }
 
 
         if (Build.VERSION.SDK_INT >= 26) {
@@ -737,6 +736,9 @@ class StepsService : Service() {
 
 
     override fun onDestroy() {
+        if (::fusedLocationProviderClient.isInitialized && ::locationCallback.isInitialized) {
+            fusedLocationProviderClient.removeLocationUpdates(locationCallback)
+        }
         serviceJob.cancel()
         Toast.makeText(
             applicationContext, "Service execution completed",

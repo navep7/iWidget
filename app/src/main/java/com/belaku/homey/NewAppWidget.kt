@@ -1412,7 +1412,7 @@ class NewAppWidget : AppWidgetProvider() {
                 R.id.ll_stock,
             )
 
-            remoteViews?.setInt(R.id.rl_controls, "setBackgroundResource", controlsBackground)
+     //       remoteViews?.setInt(R.id.rl_controls, "setBackgroundResource", controlsBackground)
 
             glassPanelIds.forEach { panelId ->
                 remoteViews?.setInt(panelId, "setBackgroundResource", glassBackground)
