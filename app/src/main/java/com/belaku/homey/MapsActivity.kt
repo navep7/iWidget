@@ -17,6 +17,10 @@ import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebResourceError
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -96,19 +100,12 @@ class MapsActivity : AppCompatActivity(), OnMapReadyCallback, GoogleMap.OnMapCli
         setSupportActionBar(binding.toolbar)
 
         try {
-            WebView.enableSlowWholeDocumentDraw()
-        } catch (e: Exception) {
-            Log.e("MapsActivity", "Error enabling slow whole document draw", e)
-        }
-
-        try {
             MapsInitializer.initialize(applicationContext)
         } catch (e: Exception) {
             Log.e("MapsSDK", "Failed to initialize maps renderer", e)
         }
 
         webViewStreet = findViewById(R.id.webview_streetview)
-
         webViewStreet.settings.javaScriptEnabled = true
         webViewStreet.settings.domStorageEnabled = true
         webViewStreet.settings.useWideViewPort = true
@@ -116,7 +113,42 @@ class MapsActivity : AppCompatActivity(), OnMapReadyCallback, GoogleMap.OnMapCli
         webViewStreet.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                val tvError = findViewById<TextView>(R.id.tv_street_error)
+                tvError?.visibility = View.GONE
                 captureAndSetStreetWidgetBitmap()
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                val statusCode = errorResponse?.statusCode ?: -1
+                val errorCode = when (statusCode) {
+                    403 -> "REQUEST_DENIED (HTTP 403 - Quota Blocked / Map Disabled)"
+                    429 -> "OVER_QUOTA (HTTP 429 - Rate Limit Exceeded)"
+                    500 -> "SERVER_ERROR (HTTP 500)"
+                    else -> "HTTP_ERROR_$statusCode"
+                }
+                showStreetError("ERROR CODE: $errorCode")
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    error?.description?.toString() ?: "Unknown Error"
+                } else {
+                    "Load Error"
+                }
+                val errorCode = error?.let {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) it.errorCode else -1
+                } ?: -1
+                showStreetError("ERROR CODE: $errorCode - $description")
             }
         }
 
@@ -293,21 +325,40 @@ class MapsActivity : AppCompatActivity(), OnMapReadyCallback, GoogleMap.OnMapCli
     }
 
     private fun applyLocationToStreet(lat: Double, lng: Double) {
-        val embedHtml = """
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <style>
-                    html, body, iframe { width: 100%; height: 100%; margin: 0; padding: 0; border: none; overflow: hidden; background: #000; }
-                </style>
-            </head>
-            <body>
-                <iframe src="https://maps.google.com/maps?q=&layer=c&cbll=$lat,$lng&cbp=12,0,0,0,0&output=svembed" allowfullscreen></iframe>
-            </body>
-            </html>
-        """.trimIndent()
-        webViewStreet.loadDataWithBaseURL("https://maps.google.com", embedHtml, "text/html", "UTF-8", null)
+        try {
+            val tvError = findViewById<TextView>(R.id.tv_street_error)
+            tvError?.visibility = View.GONE
+
+            val embedHtml = """
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <style>
+                        html, body, iframe { width: 100%; height: 100%; margin: 0; padding: 0; border: none; overflow: hidden; background: #000; }
+                    </style>
+                </head>
+                <body>
+                    <iframe src="https://maps.google.com/maps?q=&layer=c&cbll=$lat,$lng&cbp=12,0,0,0,0&output=svembed" allowfullscreen></iframe>
+                </body>
+                </html>
+            """.trimIndent()
+            webViewStreet.loadDataWithBaseURL("https://maps.google.com", embedHtml, "text/html", "UTF-8", null)
+        } catch (e: Exception) {
+            Log.e("MapsActivity", "Exception in applyLocationToStreet", e)
+            showStreetError("ERROR CODE: EXCEPTION_${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun showStreetError(errorMsg: String) {
+        lifecycleScope.launch(Dispatchers.Main) {
+            val tvError = findViewById<TextView>(R.id.tv_street_error)
+            if (tvError != null) {
+                tvError.text = errorMsg
+                tvError.visibility = View.VISIBLE
+            }
+            showSnackbar(errorMsg)
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -371,10 +422,6 @@ class MapsActivity : AppCompatActivity(), OnMapReadyCallback, GoogleMap.OnMapCli
     }
 
     fun captureAndSetStreetWidgetBitmap() {
-
-
-        webViewStreet = findViewById(R.id.webview_streetview)
-
         if (isFinishing || isDestroyed) return
         webViewStreet.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
