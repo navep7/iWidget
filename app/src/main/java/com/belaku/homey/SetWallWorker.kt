@@ -294,9 +294,21 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
 
                 if (downloadSuccess) {
                     if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled) {
-                        val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
-                        wm.setBitmap(diffuseBmp)
-                        DiffuseWallpaperHelper.ensureLiveWallpaper(wallWorkerContext)
+                        // Home Screen: Original static wallpaper implementation
+                        try {
+                            wm.setBitmap(scaledBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error setting home screen wallpaper", e)
+                        }
+
+                        // Lock Screen: Diffuse Live Wallpaper implementation
+                        try {
+                            val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
+                            wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
+                            DiffuseWallpaperHelper.ensureLiveWallpaper(wallWorkerContext)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error setting lock screen wallpaper", e)
+                        }
                     }
 
                     val c = Calendar.getInstance()
