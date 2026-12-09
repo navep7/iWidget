@@ -296,28 +296,35 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                     if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled) {
                         val wallType = sharedPreferences.getString("wallpaper_type", "live")
                         val wallTarget = sharedPreferences.getString("wallpaper_target", "both")
+                        val homeMode = sharedPreferences.getString("wallpaper_home_mode", if (wallType == "live" && (wallTarget == "home" || wallTarget == "both")) "live" else "static") ?: "static"
+                        val lockMode = sharedPreferences.getString("wallpaper_lock_mode", if (wallType == "live" && (wallTarget == "lock" || wallTarget == "both")) "live" else "static") ?: "live"
 
-                        if (wallType == "live" && DiffuseWallpaperHelper.isLiveWallpaperSet(wallWorkerContext)) {
-                            // Live Wallpaper Service is active!
-                            // DO NOT call wm.setBitmap() because setBitmap() unbinds/disables the WallpaperService in Android.
-                            // Simply notify WallService, which renders diffuse animated live wall on Lock Screen and normal wall on Home Screen.
+                        val isLiveActive = DiffuseWallpaperHelper.isLiveWallpaperSet(wallWorkerContext)
+
+                        if (homeMode == "live" && lockMode == "live" && isLiveActive) {
+                            // Both are live and Live Wallpaper Service is active!
                             WallService.notifyWallpaperUpdated()
                         } else {
-                            // Fallback / Static wallpaper setting according to wallTarget
-                            if (wallTarget == "home" || wallTarget == "both") {
+                            // Home Screen handling
+                            if (homeMode == "static") {
                                 try {
                                     wm.setBitmap(scaledBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Error setting home screen static wallpaper", e)
                                 }
                             }
-                            if (wallTarget == "lock" || wallTarget == "both") {
+                            // Lock Screen handling
+                            if (lockMode == "live" || lockMode == "static") {
                                 try {
                                     val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
                                     wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
                                 } catch (e: Exception) {
-                                    Log.e(TAG, "Error setting lock screen fallback wallpaper", e)
+                                    Log.e(TAG, "Error setting lock screen wallpaper", e)
                                 }
+                            }
+                            // Notify live wallpaper service if active and either screen uses live
+                            if ((homeMode == "live" || lockMode == "live") && isLiveActive) {
+                                WallService.notifyWallpaperUpdated()
                             }
                         }
                     }

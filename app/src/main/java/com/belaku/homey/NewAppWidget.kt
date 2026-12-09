@@ -56,6 +56,7 @@ import android.renderscript.ScriptIntrinsicBlur
 import android.text.Html
 import android.util.DisplayMetrics
 import android.util.Log
+import android.widget.Toast
 import android.view.LayoutInflater
 import android.view.PixelCopy
 import android.view.View
@@ -857,8 +858,8 @@ class NewAppWidget : AppWidgetProvider() {
 
     private fun updateWallpaperConfigUi(remoteViews: RemoteViews?) {
         if (remoteViews == null) return
-        val type = sharedPreferences.getString("wallpaper_type", "live")
-        val target = sharedPreferences.getString("wallpaper_target", "both")
+        val type = sharedPreferences.getString("wallpaper_type", "live") ?: "live"
+        val target = sharedPreferences.getString("wallpaper_target", "both") ?: "both"
 
         val activeColor = Color.parseColor("#00E676")
         val inactiveColor = Color.WHITE
@@ -892,14 +893,28 @@ class NewAppWidget : AppWidgetProvider() {
     }
 
     private fun applyWallpaperTarget(targetKey: String) {
-        sharedPreferencesEditor.putString("wallpaper_target", targetKey)
+        val type = sharedPreferences.getString("wallpaper_type", "live") ?: "live"
+
+        val homeMode = when (targetKey) {
+            "home", "both" -> type
+            else -> "static"
+        }
+        val lockMode = when (targetKey) {
+            "lock", "both" -> type
+            else -> "static"
+        }
+
+        sharedPreferencesEditor
+            .putString("wallpaper_target", targetKey)
+            .putString("wallpaper_home_mode", homeMode)
+            .putString("wallpaper_lock_mode", lockMode)
             .putBoolean("isWallpaperConfigured", true)
             .putBoolean("showWallpaperConfigUI", false)
             .apply()
 
         remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.GONE)
 
-        val typeStr = if (sharedPreferences.getString("wallpaper_type", "live") == "live") "Live" else "Static"
+        val typeStr = if (type == "live") "Live" else "Static"
         val targetStr = when (targetKey) {
             "home" -> "Home Screen"
             "lock" -> "Lock Screen"
@@ -910,7 +925,14 @@ class NewAppWidget : AppWidgetProvider() {
         remoteViews?.setTextViewText(R.id.tx_wall_post_tap_info, infoText)
         remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.VISIBLE)
 
+        if (type == "live") {
+            DiffuseWallpaperHelper.ensureLiveWallpaper(widgetContext)
+        }
+
         Thread { SetWallWorker.setWall(true, widgetContext, showProgress = true) }.start()
+
+        val toastMsg = "Wallpaper Configured: $typeStr for $targetStr"
+        Toast.makeText(widgetContext, toastMsg, Toast.LENGTH_LONG).show()
 
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         handler.postDelayed({
@@ -1807,7 +1829,6 @@ class NewAppWidget : AppWidgetProvider() {
 
         }
 
-
     }
 
 
@@ -2233,10 +2254,12 @@ class NewAppWidget : AppWidgetProvider() {
                 remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.VISIBLE)
                 remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.GONE)
                 updateWallpaperConfigUi(remoteViews)
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_CONFIG_CLOSE -> {
                 sharedPreferencesEditor.putBoolean("showWallpaperConfigUI", false).apply()
                 remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.GONE)
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_CONFIG_REFRESH -> {
                 Thread { SetWallWorker.setWall(true, widgetContext, showProgress = true) }.start()
@@ -2244,11 +2267,12 @@ class NewAppWidget : AppWidgetProvider() {
             WALL_MODE_STATIC -> {
                 sharedPreferencesEditor.putString("wallpaper_type", "static").apply()
                 updateWallpaperConfigUi(remoteViews)
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_MODE_LIVE -> {
                 sharedPreferencesEditor.putString("wallpaper_type", "live").apply()
                 updateWallpaperConfigUi(remoteViews)
-                DiffuseWallpaperHelper.ensureLiveWallpaper(widgetContext)
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_TARGET_HOME -> {
                 applyWallpaperTarget("home")
