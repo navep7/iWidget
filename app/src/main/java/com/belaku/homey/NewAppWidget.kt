@@ -637,11 +637,44 @@ class NewAppWidget : AppWidgetProvider() {
 
 
         remoteViews?.setOnClickPendingIntent(
-            R.id.imgbtn_set, PendingIntent.getActivity(
-                context, 16,
-                Intent(context, DialogActivity::class.java).putExtra("DialogIntent", "WCh"),
-                PendingIntent.FLAG_IMMUTABLE
-            )
+            R.id.imgbtn_set,
+            getPendingSelfIntent(context, SET_CLICKED)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.imgbtn_wallpaper_config_close,
+            getPendingSelfIntent(context, WALL_CONFIG_CLOSE)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.imgbtn_wallpaper_config_refresh,
+            getPendingSelfIntent(context, WALL_CONFIG_REFRESH)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.tx_wall_mode_static,
+            getPendingSelfIntent(context, WALL_MODE_STATIC)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.tx_wall_mode_live,
+            getPendingSelfIntent(context, WALL_MODE_LIVE)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.ll_wall_target_home,
+            getPendingSelfIntent(context, WALL_TARGET_HOME)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.ll_wall_target_lock,
+            getPendingSelfIntent(context, WALL_TARGET_LOCK)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.ll_wall_target_both,
+            getPendingSelfIntent(context, WALL_TARGET_BOTH)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.btn_wall_config_badge,
+            getPendingSelfIntent(context, WALL_OPEN_CONFIG)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.btn_wall_post_tap_change,
+            getPendingSelfIntent(context, WALL_OPEN_CONFIG)
         )
 
         remoteViews?.setOnClickPendingIntent(
@@ -822,6 +855,74 @@ class NewAppWidget : AppWidgetProvider() {
         }
     }
 
+    private fun updateWallpaperConfigUi(remoteViews: RemoteViews?) {
+        if (remoteViews == null) return
+        val type = sharedPreferences.getString("wallpaper_type", "live")
+        val target = sharedPreferences.getString("wallpaper_target", "both")
+
+        val activeColor = Color.parseColor("#00E676")
+        val inactiveColor = Color.WHITE
+
+        if (type == "static") {
+            remoteViews.setInt(R.id.tx_wall_mode_static, "setBackgroundResource", R.drawable.bg_wall_option_selected)
+            remoteViews.setTextColor(R.id.tx_wall_mode_static, activeColor)
+            remoteViews.setInt(R.id.tx_wall_mode_live, "setBackgroundResource", R.drawable.bg_wall_option_unselected)
+            remoteViews.setTextColor(R.id.tx_wall_mode_live, inactiveColor)
+        } else {
+            remoteViews.setInt(R.id.tx_wall_mode_live, "setBackgroundResource", R.drawable.bg_wall_option_selected)
+            remoteViews.setTextColor(R.id.tx_wall_mode_live, activeColor)
+            remoteViews.setInt(R.id.tx_wall_mode_static, "setBackgroundResource", R.drawable.bg_wall_option_unselected)
+            remoteViews.setTextColor(R.id.tx_wall_mode_static, inactiveColor)
+        }
+
+        val isHome = target == "home"
+        remoteViews.setInt(R.id.ll_wall_target_home, "setBackgroundResource", if (isHome) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
+        remoteViews.setTextColor(R.id.tx_wall_target_home, if (isHome) activeColor else inactiveColor)
+        remoteViews.setInt(R.id.img_wall_target_home, "setColorFilter", if (isHome) activeColor else inactiveColor)
+
+        val isLock = target == "lock"
+        remoteViews.setInt(R.id.ll_wall_target_lock, "setBackgroundResource", if (isLock) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
+        remoteViews.setTextColor(R.id.tx_wall_target_lock, if (isLock) activeColor else inactiveColor)
+        remoteViews.setInt(R.id.img_wall_target_lock, "setColorFilter", if (isLock) activeColor else inactiveColor)
+
+        val isBoth = target == "both"
+        remoteViews.setInt(R.id.ll_wall_target_both, "setBackgroundResource", if (isBoth) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
+        remoteViews.setTextColor(R.id.tx_wall_target_both, if (isBoth) activeColor else inactiveColor)
+        remoteViews.setInt(R.id.img_wall_target_both, "setColorFilter", if (isBoth) activeColor else inactiveColor)
+    }
+
+    private fun applyWallpaperTarget(targetKey: String) {
+        sharedPreferencesEditor.putString("wallpaper_target", targetKey)
+            .putBoolean("isWallpaperConfigured", true)
+            .putBoolean("showWallpaperConfigUI", false)
+            .apply()
+
+        remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.GONE)
+
+        val typeStr = if (sharedPreferences.getString("wallpaper_type", "live") == "live") "Live" else "Static"
+        val targetStr = when (targetKey) {
+            "home" -> "Home Screen"
+            "lock" -> "Lock Screen"
+            else -> "Both Screens"
+        }
+        val infoText = "\u26AA $typeStr \u2022 $targetStr"
+
+        remoteViews?.setTextViewText(R.id.tx_wall_post_tap_info, infoText)
+        remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.VISIBLE)
+
+        Thread { SetWallWorker.setWall(true, widgetContext, showProgress = true) }.start()
+
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        handler.postDelayed({
+            try {
+                remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.GONE)
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to hide post-tap strip", e)
+            }
+        }, 4000L)
+    }
+
     @SuppressLint("SuspiciousIndentation")
     private fun setUI() {
 
@@ -830,6 +931,12 @@ class NewAppWidget : AppWidgetProvider() {
         // relies on exists, otherwise lateinit access throws UninitializedPropertyAccessException.
         ensureRemoteViews(widgetContext)
         ensurePrefs(widgetContext)
+
+        val showConfigUI = sharedPreferences.getBoolean("showWallpaperConfigUI", false)
+        remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, if (showConfigUI) View.VISIBLE else View.GONE)
+        if (showConfigUI) {
+            updateWallpaperConfigUi(remoteViews)
+        }
 
         DialogActivity.refreshAllStocks(widgetContext)
 
@@ -2102,11 +2209,55 @@ class NewAppWidget : AppWidgetProvider() {
                 }
             }
             SET_CLICKED -> {
-                widgetContext.packageManager.getLaunchIntentForPackage("com.belaku.homey")?.let {
-                    // Without NEW_TASK this throws AndroidRuntimeException from a receiver context.
-                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    widgetContext.startActivity(it)
+                val isWallConfigured = sharedPreferences.getBoolean("isWallpaperConfigured", false)
+                if (!isWallConfigured) {
+                    val currentVisibility = sharedPreferences.getBoolean("showWallpaperConfigUI", false)
+                    val newVisibility = !currentVisibility
+                    sharedPreferencesEditor.putBoolean("showWallpaperConfigUI", newVisibility).apply()
+                    remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, if (newVisibility) View.VISIBLE else View.GONE)
+                    if (newVisibility) {
+                        updateWallpaperConfigUi(remoteViews)
+                    }
+                } else {
+                    noRewards = sharedPreferences.getInt("noRewards", 7)
+                    if (noRewards > 1) {
+                        sharedPreferencesEditor.putInt("noRewards", --noRewards).apply()
+                        sharedPreferencesEditor.putBoolean("boolWallSet", true).apply()
+                        Thread { SetWallWorker.setWall(true, widgetContext, showProgress = true) }.start()
+                        getPredictedAppsForCurrentTimeWindow(widgetContext)
+                    }
                 }
+            }
+            WALL_OPEN_CONFIG -> {
+                sharedPreferencesEditor.putBoolean("showWallpaperConfigUI", true).apply()
+                remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.VISIBLE)
+                remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.GONE)
+                updateWallpaperConfigUi(remoteViews)
+            }
+            WALL_CONFIG_CLOSE -> {
+                sharedPreferencesEditor.putBoolean("showWallpaperConfigUI", false).apply()
+                remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.GONE)
+            }
+            WALL_CONFIG_REFRESH -> {
+                Thread { SetWallWorker.setWall(true, widgetContext, showProgress = true) }.start()
+            }
+            WALL_MODE_STATIC -> {
+                sharedPreferencesEditor.putString("wallpaper_type", "static").apply()
+                updateWallpaperConfigUi(remoteViews)
+            }
+            WALL_MODE_LIVE -> {
+                sharedPreferencesEditor.putString("wallpaper_type", "live").apply()
+                updateWallpaperConfigUi(remoteViews)
+                DiffuseWallpaperHelper.ensureLiveWallpaper(widgetContext)
+            }
+            WALL_TARGET_HOME -> {
+                applyWallpaperTarget("home")
+            }
+            WALL_TARGET_LOCK -> {
+                applyWallpaperTarget("lock")
+            }
+            WALL_TARGET_BOTH -> {
+                applyWallpaperTarget("both")
             }
             A_CLICKED -> {
                 widgetContext.startActivity(Intent(widgetContext, AppsActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -3016,6 +3167,15 @@ class NewAppWidget : AppWidgetProvider() {
         private const val A_CLICKED = "AClicked"
         private const val ADD_TODO_CLICK = "addTodoClick"
         private const val WATER_REMINDER_CLICK = "waterReminderClick"
+
+        private const val WALL_CONFIG_CLOSE = "wallConfigClose"
+        private const val WALL_CONFIG_REFRESH = "wallConfigRefresh"
+        private const val WALL_MODE_STATIC = "wallModeStatic"
+        private const val WALL_MODE_LIVE = "wallModeLive"
+        private const val WALL_TARGET_HOME = "wallTargetHome"
+        private const val WALL_TARGET_LOCK = "wallTargetLock"
+        private const val WALL_TARGET_BOTH = "wallTargetBoth"
+        private const val WALL_OPEN_CONFIG = "wallConfig"
 
 
         private const val APP1_CLICK = "app1_click"

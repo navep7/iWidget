@@ -294,22 +294,30 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
 
                 if (downloadSuccess) {
                     if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled) {
-                        // 1. Home Screen: Always set normal static wallpaper silently (100% Silent, Zero Prompts)
-                        try {
-                            wm.setBitmap(scaledBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error setting home screen wallpaper", e)
-                        }
+                        val wallType = sharedPreferences.getString("wallpaper_type", "live")
+                        val wallTarget = sharedPreferences.getString("wallpaper_target", "both")
 
-                        // 2. Lock Screen: Update Live Wallpaper (or fallback to static lock wallpaper if not enabled yet)
-                        if (DiffuseWallpaperHelper.isLiveWallpaperSet(wallWorkerContext)) {
+                        if (wallType == "live" && DiffuseWallpaperHelper.isLiveWallpaperSet(wallWorkerContext)) {
+                            // Live Wallpaper Service is active!
+                            // DO NOT call wm.setBitmap() because setBitmap() unbinds/disables the WallpaperService in Android.
+                            // Simply notify WallService, which renders diffuse animated live wall on Lock Screen and normal wall on Home Screen.
                             WallService.notifyWallpaperUpdated()
                         } else {
-                            try {
-                                val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
-                                wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error setting lock screen fallback wallpaper", e)
+                            // Fallback / Static wallpaper setting according to wallTarget
+                            if (wallTarget == "home" || wallTarget == "both") {
+                                try {
+                                    wm.setBitmap(scaledBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Error setting home screen static wallpaper", e)
+                                }
+                            }
+                            if (wallTarget == "lock" || wallTarget == "both") {
+                                try {
+                                    val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
+                                    wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Error setting lock screen fallback wallpaper", e)
+                                }
                             }
                         }
                     }

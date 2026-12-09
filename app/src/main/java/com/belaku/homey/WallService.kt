@@ -2,6 +2,7 @@ package com.belaku.homey
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -32,11 +33,24 @@ class WallService : WallpaperService() {
         private val mHandler = Handler(Looper.getMainLooper())
 
         private var diffuseBitmap: Bitmap? = null
+        private var normalBitmap: Bitmap? = null
+        private var lowResBitmap: Bitmap? = null
+        private var lastPixelSize = -1
+
         private val matrix = Matrix()
         private var startTimeMs = SystemClock.elapsedRealtime()
 
-        private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        // Crispy nearest-neighbor paint (isFilterBitmap = false) for sharp pixel blocks
+        private val pixelPaint = Paint().apply {
+            isAntiAlias = false
+            isFilterBitmap = false
+        }
         private val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val shinyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeWidth = 2.5f
+            style = Paint.Style.STROKE
+        }
         private val touchPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         private var touchX = -1f
@@ -55,15 +69,17 @@ class WallService : WallpaperService() {
 
         fun reloadWallpaper() {
             try {
-                var loaded = DiffuseWallpaperHelper.loadDiffuseBitmap(applicationContext)
-                if (loaded == null) {
-                    if (SetWallWorker.isWallBitmapInitialized(applicationContext)) {
-                        loaded = SetWallWorker.scaledBitmap
-                    } else {
-                        loaded = SetWallWorker.loadWallBitmap(applicationContext)
-                    }
+                diffuseBitmap = DiffuseWallpaperHelper.loadDiffuseBitmap(applicationContext)
+                normalBitmap = SetWallWorker.loadWallBitmap(applicationContext)
+                if (diffuseBitmap == null) {
+                    diffuseBitmap = normalBitmap
                 }
-                diffuseBitmap = loaded
+                lowResBitmap = null
+                lastPixelSize = -1
+                if (mVisible) {
+                    mHandler.removeCallbacks(mDrawTask)
+                    mHandler.post(mDrawTask)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Error reloading wallpaper in engine", e)
             }
@@ -75,7 +91,7 @@ class WallService : WallpaperService() {
                 touchX = event.x
                 touchY = event.y
                 touchRadius = 40f
-                touchAlpha = 160
+                touchAlpha = 180
             }
         }
 
@@ -93,6 +109,7 @@ class WallService : WallpaperService() {
         override fun onDestroy() {
             super.onDestroy()
             mHandler.removeCallbacks(mDrawTask)
+            lowResBitmap = null
         }
 
         private fun draw() {
@@ -110,26 +127,35 @@ class WallService : WallpaperService() {
                 val canvasWidth = canvas.width.toFloat()
                 val canvasHeight = canvas.height.toFloat()
 
-                var bmp = diffuseBitmap
+                var bmp = diffuseBitmap ?: normalBitmap
                 if (bmp == null || bmp.isRecycled) {
                     reloadWallpaper()
-                    bmp = diffuseBitmap
+                    bmp = diffuseBitmap ?: normalBitmap
                 }
 
                 if (bmp != null && !bmp.isRecycled) {
-                    // Time in seconds relative to engine start
                     val time = (SystemClock.elapsedRealtime() - startTimeMs) / 1000f
+                    val animTime = time * 0.9f
 
-                    val bmpW = bmp.width.toFloat()
-                    val bmpH = bmp.height.toFloat()
-                    val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH)
+                    // 1. Dynamic Crispy Pixelation Block Size
+                    val pixelSize = (16 + (8 * sin(animTime * 1.2f)).toInt()).coerceAtLeast(6)
+                    val smallW = (canvasWidth / pixelSize).toInt().coerceAtLeast(1)
+                    val smallH = (canvasHeight / pixelSize).toInt().coerceAtLeast(1)
 
-                    // Subtle breathing zoom (reduced to 10% of previous motion)
-                    val scale = 1.015f + 0.006f * sin(time * 0.9f)
+                    if (lowResBitmap == null || lowResBitmap?.isRecycled == true || lastPixelSize != pixelSize) {
+                        lowResBitmap = Bitmap.createScaledBitmap(bmp, smallW, smallH, false)
+                        lastPixelSize = pixelSize
+                    }
 
-                    // Subtle figure-8 floating path (reduced to 10% of previous motion)
-                    val dx = (canvasWidth * 0.009f) * sin(time * 0.8f) + (canvasWidth * 0.00375f) * cos(time * 0.5f)
-                    val dy = (canvasHeight * 0.00975f) * cos(time * 0.7f) + (canvasHeight * 0.003f) * sin(time * 1.0f)
+                    val currentLowRes = lowResBitmap ?: bmp
+                    val bmpW = currentLowRes.width.toFloat()
+                    val bmpH = currentLowRes.height.toFloat()
+
+                    // 2. Pan & Breathing Movements (75% motion range, 90% speed)
+                    val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH) * 2.2f
+                    val scale = 1.25f + 0.35f * sin(animTime * 0.9f)
+                    val dx = (canvasWidth * 0.45f) * sin(animTime * 0.8f) + (canvasWidth * 0.30f) * cos(animTime * 0.5f)
+                    val dy = (canvasHeight * 0.45f) * cos(animTime * 0.7f) + (canvasHeight * 0.30f) * sin(animTime * 1.0f)
 
                     val finalScale = baseScale * scale
                     val srcCenterX = bmpW / 2f
@@ -141,12 +167,12 @@ class WallService : WallpaperService() {
                     matrix.postScale(finalScale, finalScale, srcCenterX, srcCenterY)
                     matrix.postTranslate(dstCenterX - srcCenterX, dstCenterY - srcCenterY)
 
-                    // Draw bitmap with bilinear filtering
-                    canvas.drawBitmap(bmp, matrix, bitmapPaint)
+                    // Draw pixelated bitmap with nearest-neighbor crispness (isFilterBitmap = false) & pan movements
+                    canvas.drawBitmap(currentLowRes, matrix, pixelPaint)
 
-                    // Subtle sweeping ambient light highlight (reduced to 10% of previous motion)
-                    val orbX = canvasWidth / 2f + (canvasWidth * 0.035f) * sin(time * 1.1f)
-                    val orbY = canvasHeight / 2f + (canvasHeight * 0.035f) * cos(time * 0.9f)
+                    // 3. Sweeping Ambient Light & Shiny Glare
+                    val orbX = canvasWidth / 2f + (canvasWidth * 0.75f) * sin(animTime * 1.1f)
+                    val orbY = canvasHeight / 2f + (canvasHeight * 0.75f) * cos(animTime * 0.9f)
                     val orbGradient = RadialGradient(
                         orbX,
                         orbY,
@@ -158,17 +184,52 @@ class WallService : WallpaperService() {
                     overlayPaint.shader = orbGradient
                     canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, overlayPaint)
 
-                    // Touch Ripple Effect
+                    // Shiny Metallic Glare Sweep
+                    val sweepProgress = ((animTime * 0.35f) % 1.8f) - 0.4f
+                    val shineX = canvasWidth * sweepProgress
+                    val shineY = canvasHeight * sweepProgress
+                    val shineGrad = LinearGradient(
+                        shineX - 250f, shineY - 250f,
+                        shineX + 250f, shineY + 250f,
+                        intArrayOf(
+                            Color.TRANSPARENT,
+                            Color.argb(60, 255, 255, 255),
+                            Color.argb(160, 255, 255, 255),
+                            Color.argb(60, 255, 255, 255),
+                            Color.TRANSPARENT
+                        ),
+                        floatArrayOf(0f, 0.35f, 0.5f, 0.65f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    shinyPaint.shader = shineGrad
+                    canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, shinyPaint)
+
+                    // Twinkling Specular Crosses
+                    val numStars = 10
+                    for (i in 0 until numStars) {
+                        val phase = animTime * 2.5f + i * 1.3f
+                        val starAlpha = (100 + 130 * sin(phase)).toInt().coerceIn(0, 255)
+                        if (starAlpha > 30) {
+                            val sx = ((i * 147.3f + 50f) % canvasWidth)
+                            val sy = ((i * 223.7f + 90f) % canvasHeight)
+                            starPaint.color = Color.argb(starAlpha, 255, 255, 255)
+                            canvas.drawCircle(sx, sy, 3f, starPaint)
+                            canvas.drawLine(sx - 10f, sy, sx + 10f, sy, starPaint)
+                            canvas.drawLine(sx, sy - 10f, sx, sy + 10f, starPaint)
+                        }
+                    }
+
+                    // Shiny Touch Ripple Effect
                     if (touchAlpha > 0 && touchX >= 0) {
-                        touchRadius += 14f
-                        touchAlpha -= 6
+                        touchRadius += 16f
+                        touchAlpha -= 5
                         if (touchAlpha > 0) {
                             val touchGradient = RadialGradient(
                                 touchX,
                                 touchY,
                                 touchRadius.coerceAtLeast(10f),
-                                intArrayOf(Color.argb(touchAlpha, 255, 255, 255), Color.TRANSPARENT),
-                                floatArrayOf(0f, 1f),
+                                intArrayOf(Color.argb(touchAlpha, 255, 255, 255), Color.argb(touchAlpha / 2, 200, 240, 255), Color.TRANSPARENT),
+                                floatArrayOf(0f, 0.5f, 1f),
                                 Shader.TileMode.CLAMP
                             )
                             touchPaint.shader = touchGradient
@@ -189,8 +250,7 @@ class WallService : WallpaperService() {
             }
 
             mHandler.removeCallbacks(mDrawTask)
-            // Save battery: 60 FPS (16ms) during active touch ripple, 30 FPS (33ms) during ambient motion
-            val frameDelay = if (touchAlpha > 0) 16L else 33L
+            val frameDelay = 16L
             mHandler.postDelayed(mDrawTask, frameDelay)
         }
     }
@@ -200,9 +260,11 @@ class WallService : WallpaperService() {
         private val activeEngines = CopyOnWriteArrayList<WeakReference<AideEngine>>()
 
         fun notifyWallpaperUpdated() {
-            activeEngines.removeAll { it.get() == null }
-            for (ref in activeEngines) {
-                ref.get()?.reloadWallpaper()
+            Handler(Looper.getMainLooper()).post {
+                activeEngines.removeAll { it.get() == null }
+                for (ref in activeEngines) {
+                    ref.get()?.reloadWallpaper()
+                }
             }
         }
     }
