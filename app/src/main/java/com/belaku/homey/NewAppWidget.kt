@@ -1793,9 +1793,11 @@ class NewAppWidget : AppWidgetProvider() {
             APP_USAGE_P_REQ -> {
                 requestFeaturePermission(widgetContext, FeaturePermission.USAGE_STATS)
 
+                var attempts = 0
                 val handler = android.os.Handler(android.os.Looper.getMainLooper())
                 handler.post(object : Runnable {
                     override fun run() {
+                        attempts++
                         if (hasFeaturePermission(widgetContext, FeaturePermission.USAGE_STATS)) {
                             val intent = Intent(widgetContext, DialogActivity::class.java).apply {
                                 putExtra("DialogIntent", "screenTimeInfoWithoutDialog")
@@ -1803,7 +1805,7 @@ class NewAppWidget : AppWidgetProvider() {
                             }
                             widgetContext.startActivity(intent)
                             remoteViews?.setViewVisibility(R.id.tx_scrtime_permission_hint, View.GONE)
-                        } else {
+                        } else if (attempts < 10) {
                             handler.postDelayed(this, 1000)
                         }
                     }

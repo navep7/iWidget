@@ -144,9 +144,9 @@ class StepsService : Service() {
 
         fusedLocationProviderClient = LocationServices.getFusedLocationProviderClient(this)
 
-        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 10000L)
-            .setMinUpdateIntervalMillis(10000L)
-            .setMinUpdateDistanceMeters(3f)
+        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60000L)
+            .setMinUpdateIntervalMillis(30000L)
+            .setMinUpdateDistanceMeters(15f)
             .build()
 
         locationCallback = object : LocationCallback() {

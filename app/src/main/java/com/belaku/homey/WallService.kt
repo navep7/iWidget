@@ -110,7 +110,11 @@ class WallService : WallpaperService() {
                 val canvasWidth = canvas.width.toFloat()
                 val canvasHeight = canvas.height.toFloat()
 
-                val bmp = diffuseBitmap ?: SetWallWorker.loadWallBitmap(applicationContext)
+                var bmp = diffuseBitmap
+                if (bmp == null || bmp.isRecycled) {
+                    reloadWallpaper()
+                    bmp = diffuseBitmap
+                }
 
                 if (bmp != null && !bmp.isRecycled) {
                     // Time in seconds relative to engine start
@@ -120,12 +124,12 @@ class WallService : WallpaperService() {
                     val bmpH = bmp.height.toFloat()
                     val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH)
 
-                    // Smooth breathing zoom (reduced by 25%)
-                    val scale = 1.15f + 0.06f * sin(time * 0.9f)
+                    // Subtle breathing zoom (reduced to 10% of previous motion)
+                    val scale = 1.015f + 0.006f * sin(time * 0.9f)
 
-                    // Organic figure-8 floating path (reduced by 25% for balanced live motion)
-                    val dx = (canvasWidth * 0.09f) * sin(time * 0.8f) + (canvasWidth * 0.0375f) * cos(time * 0.5f)
-                    val dy = (canvasHeight * 0.0975f) * cos(time * 0.7f) + (canvasHeight * 0.03f) * sin(time * 1.0f)
+                    // Subtle figure-8 floating path (reduced to 10% of previous motion)
+                    val dx = (canvasWidth * 0.009f) * sin(time * 0.8f) + (canvasWidth * 0.00375f) * cos(time * 0.5f)
+                    val dy = (canvasHeight * 0.00975f) * cos(time * 0.7f) + (canvasHeight * 0.003f) * sin(time * 1.0f)
 
                     val finalScale = baseScale * scale
                     val srcCenterX = bmpW / 2f
@@ -140,9 +144,9 @@ class WallService : WallpaperService() {
                     // Draw bitmap with bilinear filtering
                     canvas.drawBitmap(bmp, matrix, bitmapPaint)
 
-                    // Sweeping ambient light highlight
-                    val orbX = canvasWidth / 2f + (canvasWidth * 0.35f) * sin(time * 1.1f)
-                    val orbY = canvasHeight / 2f + (canvasHeight * 0.35f) * cos(time * 0.9f)
+                    // Subtle sweeping ambient light highlight (reduced to 10% of previous motion)
+                    val orbX = canvasWidth / 2f + (canvasWidth * 0.035f) * sin(time * 1.1f)
+                    val orbY = canvasHeight / 2f + (canvasHeight * 0.035f) * cos(time * 0.9f)
                     val orbGradient = RadialGradient(
                         orbX,
                         orbY,
@@ -185,7 +189,9 @@ class WallService : WallpaperService() {
             }
 
             mHandler.removeCallbacks(mDrawTask)
-            mHandler.postDelayed(mDrawTask, 16) // ~60 FPS smooth animation
+            // Save battery: 60 FPS (16ms) during active touch ripple, 30 FPS (33ms) during ambient motion
+            val frameDelay = if (touchAlpha > 0) 16L else 33L
+            mHandler.postDelayed(mDrawTask, frameDelay)
         }
     }
 

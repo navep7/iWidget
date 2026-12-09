@@ -1,5 +1,6 @@
 package com.belaku.homey
 
+import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
@@ -18,6 +19,7 @@ import android.renderscript.Element
 import android.renderscript.RenderScript
 import android.renderscript.ScriptIntrinsicBlur
 import android.util.Log
+import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
 
@@ -27,21 +29,21 @@ object DiffuseWallpaperHelper {
     private const val DIFFUSE_FILENAME = "diffuse_wallpaper.png"
 
     /**
-     * Converts a source bitmap into a 50% blurred Diffuse Wallpaper bitmap for Lock Screen.
+     * Converts a source bitmap into a 75% blurred Diffuse Wallpaper bitmap for Lock Screen.
      */
     fun createDiffuseBitmap(context: Context, sourceBitmap: Bitmap): Bitmap {
         val width = sourceBitmap.width
         val height = sourceBitmap.height
 
-        // 1. Medium scale (0.5x) for balanced 50% diffuse blur
-        val scaleFactor = 0.5f
+        // 1. Scale down (0.25x) for 75% diffuse blur
+        val scaleFactor = 0.25f
         val scaledWidth = (width * scaleFactor).toInt().coerceAtLeast(1)
         val scaledHeight = (height * scaleFactor).toInt().coerceAtLeast(1)
         val scaledBitmap = Bitmap.createScaledBitmap(sourceBitmap, scaledWidth, scaledHeight, true)
 
         // 2. Vibrant color matrix enhancement
         val colorMatrix = ColorMatrix().apply {
-            setSaturation(1.3f)
+            setSaturation(1.35f)
         }
         val vibrantBitmap = Bitmap.createBitmap(scaledWidth, scaledHeight, Bitmap.Config.ARGB_8888)
         val canvasVibrant = Canvas(vibrantBitmap)
@@ -53,8 +55,8 @@ object DiffuseWallpaperHelper {
             scaledBitmap.recycle()
         }
 
-        // 3. 50% Blur radius (12.5f out of max 25f)
-        val blurredBitmap = blurBitmap(context, vibrantBitmap, 12.5f)
+        // 3. 75% Blur radius (18.75f out of max 25f)
+        val blurredBitmap = blurBitmap(context, vibrantBitmap, 18.75f)
         if (vibrantBitmap != blurredBitmap && !vibrantBitmap.isRecycled) {
             vibrantBitmap.recycle()
         }
@@ -171,11 +173,24 @@ object DiffuseWallpaperHelper {
                     WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                     ComponentName(context, WallService::class.java)
                 )
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                if (context !is Activity) {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
             }
             context.startActivity(intent)
         } catch (e: Exception) {
             Log.e(TAG, "Error opening live wallpaper picker", e)
+            try {
+                val chooserIntent = Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER).apply {
+                    if (context !is Activity) {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                }
+                context.startActivity(chooserIntent)
+            } catch (e2: Exception) {
+                Log.e(TAG, "Error opening live wallpaper chooser fallback", e2)
+                Toast.makeText(context, "Live wallpaper chooser not available", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }

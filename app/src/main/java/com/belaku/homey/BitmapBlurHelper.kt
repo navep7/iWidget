@@ -9,8 +9,8 @@ import android.renderscript.ScriptIntrinsicBlur
 
 
 object BitmapBlurHelper {
-    private const val BITMAP_SCALE = 0.5f // Scale down the bitmap for faster processing
-    private const val BLUR_RADIUS = 3f // Blur radius, max is 25f
+    private const val BITMAP_SCALE = 0.35f // Scale down the bitmap for faster processing
+    private const val BLUR_RADIUS = 7f // Blur radius, max is 25f
 
     fun blurBitmap(context: Context?, originalBitmap: Bitmap): Bitmap {
         // Scale down the bitmap for faster processing

@@ -294,20 +294,23 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
 
                 if (downloadSuccess) {
                     if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled) {
-                        // Home Screen: Original static wallpaper implementation
+                        // 1. Home Screen: Always set normal static wallpaper silently (100% Silent, Zero Prompts)
                         try {
                             wm.setBitmap(scaledBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
                         } catch (e: Exception) {
                             Log.e(TAG, "Error setting home screen wallpaper", e)
                         }
 
-                        // Lock Screen: Diffuse Live Wallpaper implementation
-                        try {
-                            val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
-                            wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
-                            DiffuseWallpaperHelper.ensureLiveWallpaper(wallWorkerContext)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error setting lock screen wallpaper", e)
+                        // 2. Lock Screen: Update Live Wallpaper (or fallback to static lock wallpaper if not enabled yet)
+                        if (DiffuseWallpaperHelper.isLiveWallpaperSet(wallWorkerContext)) {
+                            WallService.notifyWallpaperUpdated()
+                        } else {
+                            try {
+                                val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
+                                wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error setting lock screen fallback wallpaper", e)
+                            }
                         }
                     }
 

@@ -23,6 +23,7 @@
     <string name="set">Set</string>
     <string name="ok">Ok</string>
     <string name="ok_proceed">Ok, Proceed</string>
+    <string name="enable_live_wallpaper">Enable Live Wallpaper</string>
     <string name="cancel">Cancel</string>
     <string name="dialog_cover_image_description">Cover Image</string>
     <string name="share_button_description">Share</string>

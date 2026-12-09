@@ -2,7 +2,6 @@ package com.belaku.homey
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
 import android.app.PendingIntent
@@ -362,6 +361,11 @@ class MainActivity : AppCompatActivity() {
 
         // Explicit way out of the walkthrough – tapping outside / back also works,
         // but users expect a confirm button at the bottom of the sheet.
+        instructionsDialogView.findViewById<MaterialButton>(R.id.btn_enable_live_wallpaper)
+            ?.setOnClickListener {
+                DiffuseWallpaperHelper.applyLiveWallpaperIntent(this@MainActivity)
+            }
+
         instructionsDialogView.findViewById<MaterialButton>(R.id.btn_ok_proceed)
             .setOnClickListener { iDV.dismiss() }
 
@@ -1418,6 +1422,11 @@ class MainActivity : AppCompatActivity() {
         // automatically handle clicks on the Home/Up button, so long
         // as you specify a parent activity in AndroidManifest.xml.
         return when (item.itemId) {
+
+            R.id.action_live_wallpaper -> {
+                DiffuseWallpaperHelper.applyLiveWallpaperIntent(this)
+                true
+            }
 
             R.id.action_settings -> {
 
