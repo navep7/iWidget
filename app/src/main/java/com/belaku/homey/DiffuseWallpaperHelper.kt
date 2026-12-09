@@ -27,21 +27,21 @@ object DiffuseWallpaperHelper {
     private const val DIFFUSE_FILENAME = "diffuse_wallpaper.png"
 
     /**
-     * Converts a source bitmap into a high-clarity Diffuse Wallpaper bitmap with minimal blur.
+     * Converts a source bitmap into a 50% blurred Diffuse Wallpaper bitmap for Lock Screen.
      */
     fun createDiffuseBitmap(context: Context, sourceBitmap: Bitmap): Bitmap {
         val width = sourceBitmap.width
         val height = sourceBitmap.height
 
-        // 1. Maintain high resolution (0.85x scale) for high clarity
-        val scaleFactor = 0.85f
+        // 1. Medium scale (0.5x) for balanced 50% diffuse blur
+        val scaleFactor = 0.5f
         val scaledWidth = (width * scaleFactor).toInt().coerceAtLeast(1)
         val scaledHeight = (height * scaleFactor).toInt().coerceAtLeast(1)
         val scaledBitmap = Bitmap.createScaledBitmap(sourceBitmap, scaledWidth, scaledHeight, true)
 
-        // 2. Subtle, natural color matrix enhancement
+        // 2. Vibrant color matrix enhancement
         val colorMatrix = ColorMatrix().apply {
-            setSaturation(1.15f)
+            setSaturation(1.3f)
         }
         val vibrantBitmap = Bitmap.createBitmap(scaledWidth, scaledHeight, Bitmap.Config.ARGB_8888)
         val canvasVibrant = Canvas(vibrantBitmap)
@@ -53,8 +53,8 @@ object DiffuseWallpaperHelper {
             scaledBitmap.recycle()
         }
 
-        // 3. Very light blur radius (4f) for high clarity with a slight soft touch
-        val blurredBitmap = blurBitmap(context, vibrantBitmap, 4f)
+        // 3. 50% Blur radius (12.5f out of max 25f)
+        val blurredBitmap = blurBitmap(context, vibrantBitmap, 12.5f)
         if (vibrantBitmap != blurredBitmap && !vibrantBitmap.isRecycled) {
             vibrantBitmap.recycle()
         }
@@ -75,7 +75,7 @@ object DiffuseWallpaperHelper {
             centerX,
             centerY,
             radius,
-            intArrayOf(Color.argb(15, 255, 255, 255), Color.argb(45, 0, 0, 0)),
+            intArrayOf(Color.argb(25, 255, 255, 255), Color.argb(60, 0, 0, 0)),
             floatArrayOf(0.0f, 1.0f),
             Shader.TileMode.CLAMP
         )
