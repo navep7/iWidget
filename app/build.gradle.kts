@@ -8,13 +8,13 @@ plugins {
 
 android {
     namespace = "com.belaku.homey"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.belaku.homey"
         minSdk = 30
         //noinspection OldTargetApi
-        targetSdk = 37
+        targetSdk = 36
         versionCode = 218
         versionName = "218.0"
 
@@ -59,7 +59,7 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.13"
-        buildPython("python3")
+        buildPython("python")
 
         pip {
             install("ntscraper")

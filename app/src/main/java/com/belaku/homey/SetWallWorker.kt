@@ -278,6 +278,7 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                             scaledBitmap = newScaledBitmap
                             
                             saveBitmapToInternalStorage(wallWorkerContext, scaledBitmap)
+                            DiffuseWallpaperHelper.processAndSaveDiffuseWallpaper(wallWorkerContext, scaledBitmap)
                         } else {
                             downloadSuccess = false
                         }
@@ -292,8 +293,11 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                 }
 
                 if (downloadSuccess) {
-                    if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled)
-                        wm.setBitmap(scaledBitmap)
+                    if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled) {
+                        val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
+                        wm.setBitmap(diffuseBmp)
+                        DiffuseWallpaperHelper.ensureLiveWallpaper(wallWorkerContext)
+                    }
 
                     val c = Calendar.getInstance()
 
