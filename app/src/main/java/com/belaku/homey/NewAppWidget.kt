@@ -938,6 +938,8 @@ class NewAppWidget : AppWidgetProvider() {
         handler.postDelayed({
             try {
                 remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.GONE)
+                remoteViews?.setViewVisibility(R.id.progressBar_cyclic_wallchange, View.INVISIBLE)
+                remoteViews?.setViewVisibility(R.id.imgbtn_set, View.VISIBLE)
                 remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to hide post-tap strip", e)

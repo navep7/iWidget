@@ -202,8 +202,8 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
         @SuppressLint("SetTextI18n")
         fun setWall(b: Boolean, wallWorkerContext: Context, showProgress: Boolean = false) {
 
-
             if (showProgress) {
+                NewAppWidget.ensureCompanionInitialized(wallWorkerContext)
                 remoteViews?.setViewVisibility(R.id.imgbtn_set, View.INVISIBLE)
                 remoteViews?.setViewVisibility(R.id.progressBar_cyclic_wallchange, View.VISIBLE)
 
@@ -313,8 +313,8 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                                     Log.e(TAG, "Error setting home screen static wallpaper", e)
                                 }
                             }
-                            // Lock Screen handling
-                            if (lockMode == "live" || lockMode == "static") {
+                            // Lock Screen handling (only set static lock screen bitmap if lockMode is static; live lock screen is handled by WallService)
+                            if (lockMode == "static") {
                                 try {
                                     val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
                                     wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
@@ -364,11 +364,13 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                                 val appWidgetManager = AppWidgetManager.getInstance(wallWorkerContext)
                                 val myProvider = ComponentName(wallWorkerContext, NewAppWidget::class.java)
                                 val ids = appWidgetManager.getAppWidgetIds(myProvider)
-                                if (ids.isEmpty()) {
-                                    fabMain.text = "Add Widget to Homescreen"
-                                } else {
-                                    fabMain.text = "Set"
-                                }
+                                try {
+                                    if (ids.isEmpty()) {
+                                        fabMain.text = "Add Widget to Homescreen"
+                                    } else {
+                                        fabMain.text = "Set"
+                                    }
+                                } catch (_: Exception) {}
                             } catch (_: Exception) {
                                 // ignore
                             }
@@ -378,28 +380,38 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                     }
 
                     try {
-                        if (pD.isShowing) {
-                            pD.dismiss()
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                val delayText = when (wallDelay) {
-                                    15 -> "15 mins"
-                                    60 -> "1 hour"
-                                    1440 -> "1 day"
-                                    else -> if (wallDelay >= 1440) "${wallDelay / 1440} days" else if (wallDelay >= 60) "${wallDelay / 60} hours" else "$wallDelay mins"
-                                }
-                                txStatus.text =
-                                    "\"$queryType\" wallpapers Set, updates every $delayText."
-                                rlStatus.visibility = View.VISIBLE
-                                val ids: IntArray = appWidM.getAppWidgetIds(newAppWidget)
+                        try {
+                            if (pD.isShowing) {
+                                pD.dismiss()
+                                Handler(Looper.getMainLooper()).postDelayed({
+                                    val delayText = when (wallDelay) {
+                                        15 -> "15 mins"
+                                        60 -> "1 hour"
+                                        1440 -> "1 day"
+                                        else -> if (wallDelay >= 1440) "${wallDelay / 1440} days" else if (wallDelay >= 60) "${wallDelay / 60} hours" else "$wallDelay mins"
+                                    }
+                                    try {
+                                        txStatus.text =
+                                            "\"$queryType\" wallpapers Set, updates every $delayText."
+                                    } catch (_: Exception) {}
+                                    try {
+                                        rlStatus.visibility = View.VISIBLE
+                                    } catch (_: Exception) {}
+                                    val ids: IntArray = appWidM.getAppWidgetIds(newAppWidget)
 
-                                if (ids.isEmpty()) {
-                                    fabMain.text = "Add Widget to Homescreen"
-                                }
+                                    if (ids.isEmpty()) {
+                                        try {
+                                            fabMain.text = "Add Widget to Homescreen"
+                                        } catch (_: Exception) {}
+                                    }
 
-                            }, 1500)
-                        }
+                                }, 1500)
+                            }
+                        } catch (_: Exception) {}
                     } catch (ex: Exception) {
-                        fabMain.text = "Exp ~ Set again!"
+                        try {
+                            fabMain.text = "Exp ~ Set again!"
+                        } catch (_: Exception) {}
                     }
                 }
 
@@ -434,6 +446,7 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
             } finally {
                 try {
                     if (showProgress) {
+                        NewAppWidget.ensureCompanionInitialized(wallWorkerContext)
                         remoteViews?.setViewVisibility(R.id.progressBar_cyclic_wallchange, View.INVISIBLE)
                         remoteViews?.setViewVisibility(R.id.imgbtn_set, View.VISIBLE)
                         if (NewAppWidget.isAppWidMInitialized() && remoteViews != null) {
