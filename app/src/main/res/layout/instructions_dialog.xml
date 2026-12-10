@@ -48,15 +48,6 @@
             android:orientation="vertical"/>
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_enable_live_wallpaper"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginTop="10dp"
-            android:layout_marginEnd="10dp"
-            android:text="@string/enable_live_wallpaper" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_ok_proceed"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -361,10 +361,7 @@ class MainActivity : AppCompatActivity() {
 
         // Explicit way out of the walkthrough – tapping outside / back also works,
         // but users expect a confirm button at the bottom of the sheet.
-        instructionsDialogView.findViewById<MaterialButton>(R.id.btn_enable_live_wallpaper)
-            ?.setOnClickListener {
-                DiffuseWallpaperHelper.applyLiveWallpaperIntent(this@MainActivity)
-            }
+
 
         instructionsDialogView.findViewById<MaterialButton>(R.id.btn_ok_proceed)
             .setOnClickListener { iDV.dismiss() }

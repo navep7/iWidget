@@ -449,8 +449,10 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                         NewAppWidget.ensureCompanionInitialized(wallWorkerContext)
                         remoteViews?.setViewVisibility(R.id.progressBar_cyclic_wallchange, View.INVISIBLE)
                         remoteViews?.setViewVisibility(R.id.imgbtn_set, View.VISIBLE)
-                        if (NewAppWidget.isAppWidMInitialized() && remoteViews != null) {
-                            appWidM.updateAppWidget(newAppWidget, remoteViews)
+                        val manager = AppWidgetManager.getInstance(wallWorkerContext)
+                        val provider = ComponentName(wallWorkerContext, NewAppWidget::class.java)
+                        if (remoteViews != null) {
+                            manager.updateAppWidget(provider, remoteViews)
                         }
                     }
                 } catch (ex: Exception) {

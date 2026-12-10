@@ -18,8 +18,19 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 class WallService : WallpaperService() {
+
+    private class Particle(
+        var x: Float,
+        var y: Float,
+        var radius: Float,
+        var speedY: Float,
+        var speedX: Float,
+        var baseAlpha: Int,
+        var phase: Float
+    )
 
     override fun onCreateEngine(): Engine {
         val engine = AideEngine()
@@ -34,17 +45,12 @@ class WallService : WallpaperService() {
 
         private var diffuseBitmap: Bitmap? = null
         private var normalBitmap: Bitmap? = null
-        private var lowResBitmap: Bitmap? = null
-        private var lastPixelSize = -1
 
         private val matrix = Matrix()
         private var startTimeMs = SystemClock.elapsedRealtime()
 
-        // Crispy nearest-neighbor paint (isFilterBitmap = false) for sharp pixel blocks
-        private val pixelPaint = Paint().apply {
-            isAntiAlias = false
-            isFilterBitmap = false
-        }
+        // High quality smooth paint for Cinematic Motion Animation
+        private val cinematicPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         private val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val shinyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -58,6 +64,8 @@ class WallService : WallpaperService() {
         private var touchRadius = 0f
         private var touchAlpha = 0
 
+        private val particles = ArrayList<Particle>()
+
         private val mDrawTask = Runnable { draw() }
 
         override fun onCreate(sh: SurfaceHolder) {
@@ -69,13 +77,12 @@ class WallService : WallpaperService() {
 
         fun reloadWallpaper() {
             try {
-                diffuseBitmap = DiffuseWallpaperHelper.loadDiffuseBitmap(applicationContext)
                 normalBitmap = SetWallWorker.loadWallBitmap(applicationContext)
-                if (diffuseBitmap == null) {
-                    diffuseBitmap = normalBitmap
+                diffuseBitmap = DiffuseWallpaperHelper.loadDiffuseBitmap(applicationContext)
+                if (normalBitmap == null) {
+                    normalBitmap = diffuseBitmap
                 }
-                lowResBitmap = null
-                lastPixelSize = -1
+                particles.clear()
                 if (mVisible) {
                     mHandler.removeCallbacks(mDrawTask)
                     mHandler.post(mDrawTask)
@@ -109,7 +116,7 @@ class WallService : WallpaperService() {
         override fun onDestroy() {
             super.onDestroy()
             mHandler.removeCallbacks(mDrawTask)
-            lowResBitmap = null
+            particles.clear()
         }
 
         private fun draw() {
@@ -127,109 +134,32 @@ class WallService : WallpaperService() {
                 val canvasWidth = canvas.width.toFloat()
                 val canvasHeight = canvas.height.toFloat()
 
-                var bmp = diffuseBitmap ?: normalBitmap
+                var bmp = normalBitmap ?: diffuseBitmap
                 if (bmp == null || bmp.isRecycled) {
                     reloadWallpaper()
-                    bmp = diffuseBitmap ?: normalBitmap
+                    bmp = normalBitmap ?: diffuseBitmap
                 }
 
                 if (bmp != null && !bmp.isRecycled) {
                     val time = (SystemClock.elapsedRealtime() - startTimeMs) / 1000f
-                    val animTime = time * 0.9f
 
-                    // 1. Dynamic Crispy Pixelation Block Size
-                    val pixelSize = (16 + (8 * sin(animTime * 1.2f)).toInt()).coerceAtLeast(6)
-                    val smallW = (canvasWidth / pixelSize).toInt().coerceAtLeast(1)
-                    val smallH = (canvasHeight / pixelSize).toInt().coerceAtLeast(1)
+                    drawCinematicMotion(canvas, bmp, canvasWidth, canvasHeight, time)
 
-                    if (lowResBitmap == null || lowResBitmap?.isRecycled == true || lastPixelSize != pixelSize) {
-                        lowResBitmap = Bitmap.createScaledBitmap(bmp, smallW, smallH, false)
-                        lastPixelSize = pixelSize
-                    }
-
-                    val currentLowRes = lowResBitmap ?: bmp
-                    val bmpW = currentLowRes.width.toFloat()
-                    val bmpH = currentLowRes.height.toFloat()
-
-                    // 2. Pan & Breathing Movements (75% motion range, 90% speed)
-                    val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH) * 2.2f
-                    val scale = 1.25f + 0.35f * sin(animTime * 0.9f)
-                    val dx = (canvasWidth * 0.45f) * sin(animTime * 0.8f) + (canvasWidth * 0.30f) * cos(animTime * 0.5f)
-                    val dy = (canvasHeight * 0.45f) * cos(animTime * 0.7f) + (canvasHeight * 0.30f) * sin(animTime * 1.0f)
-
-                    val finalScale = baseScale * scale
-                    val srcCenterX = bmpW / 2f
-                    val srcCenterY = bmpH / 2f
-                    val dstCenterX = canvasWidth / 2f + dx
-                    val dstCenterY = canvasHeight / 2f + dy
-
-                    matrix.reset()
-                    matrix.postScale(finalScale, finalScale, srcCenterX, srcCenterY)
-                    matrix.postTranslate(dstCenterX - srcCenterX, dstCenterY - srcCenterY)
-
-                    // Draw pixelated bitmap with nearest-neighbor crispness (isFilterBitmap = false) & pan movements
-                    canvas.drawBitmap(currentLowRes, matrix, pixelPaint)
-
-                    // 3. Sweeping Ambient Light & Shiny Glare
-                    val orbX = canvasWidth / 2f + (canvasWidth * 0.75f) * sin(animTime * 1.1f)
-                    val orbY = canvasHeight / 2f + (canvasHeight * 0.75f) * cos(animTime * 0.9f)
-                    val orbGradient = RadialGradient(
-                        orbX,
-                        orbY,
-                        canvasWidth * 0.65f,
-                        intArrayOf(Color.argb(40, 255, 255, 255), Color.TRANSPARENT),
-                        floatArrayOf(0f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    overlayPaint.shader = orbGradient
-                    canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, overlayPaint)
-
-                    // Shiny Metallic Glare Sweep
-                    val sweepProgress = ((animTime * 0.35f) % 1.8f) - 0.4f
-                    val shineX = canvasWidth * sweepProgress
-                    val shineY = canvasHeight * sweepProgress
-                    val shineGrad = LinearGradient(
-                        shineX - 250f, shineY - 250f,
-                        shineX + 250f, shineY + 250f,
-                        intArrayOf(
-                            Color.TRANSPARENT,
-                            Color.argb(60, 255, 255, 255),
-                            Color.argb(160, 255, 255, 255),
-                            Color.argb(60, 255, 255, 255),
-                            Color.TRANSPARENT
-                        ),
-                        floatArrayOf(0f, 0.35f, 0.5f, 0.65f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    shinyPaint.shader = shineGrad
-                    canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, shinyPaint)
-
-                    // Twinkling Specular Crosses
-                    val numStars = 10
-                    for (i in 0 until numStars) {
-                        val phase = animTime * 2.5f + i * 1.3f
-                        val starAlpha = (100 + 130 * sin(phase)).toInt().coerceIn(0, 255)
-                        if (starAlpha > 30) {
-                            val sx = ((i * 147.3f + 50f) % canvasWidth)
-                            val sy = ((i * 223.7f + 90f) % canvasHeight)
-                            starPaint.color = Color.argb(starAlpha, 255, 255, 255)
-                            canvas.drawCircle(sx, sy, 3f, starPaint)
-                            canvas.drawLine(sx - 10f, sy, sx + 10f, sy, starPaint)
-                            canvas.drawLine(sx, sy - 10f, sx, sy + 10f, starPaint)
-                        }
-                    }
-
-                    // Shiny Touch Ripple Effect
+                    // Touch ripple response
                     if (touchAlpha > 0 && touchX >= 0) {
-                        touchRadius += 16f
+                        touchRadius += 14f
                         touchAlpha -= 5
                         if (touchAlpha > 0) {
                             val touchGradient = RadialGradient(
                                 touchX,
                                 touchY,
                                 touchRadius.coerceAtLeast(10f),
-                                intArrayOf(Color.argb(touchAlpha, 255, 255, 255), Color.argb(touchAlpha / 2, 200, 240, 255), Color.TRANSPARENT),
-                                floatArrayOf(0f, 0.5f, 1f),
+                                intArrayOf(
+                                    Color.argb(touchAlpha, 255, 255, 255),
+                                    Color.argb(touchAlpha / 2, 180, 220, 255),
+                                    Color.TRANSPARENT
+                                ),
+                                floatArrayOf(0f, 0.45f, 1f),
                                 Shader.TileMode.CLAMP
                             )
                             touchPaint.shader = touchGradient
@@ -252,6 +182,111 @@ class WallService : WallpaperService() {
             mHandler.removeCallbacks(mDrawTask)
             val frameDelay = 16L
             mHandler.postDelayed(mDrawTask, frameDelay)
+        }
+
+        /**
+         * Ultra-smooth High-Definition Cinematic Motion Animation.
+         * Features Ken Burns camera pan/zoom drift, dynamic soft ambient lighting,
+         * lens shimmer sweep, and floating atmospheric light particles.
+         */
+        private fun drawCinematicMotion(
+            canvas: android.graphics.Canvas,
+            bmp: Bitmap,
+            canvasWidth: Float,
+            canvasHeight: Float,
+            animTime: Float
+        ) {
+            val bmpW = bmp.width.toFloat()
+            val bmpH = bmp.height.toFloat()
+
+            // 1. Ken Burns Camera Motion (smooth zoom scale & multi-frequency pan drift)
+            val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH)
+            val zoom = 1.15f + 0.08f * sin(animTime * 0.25f)
+            val finalScale = baseScale * zoom
+
+            val dx = (canvasWidth * 0.05f) * sin(animTime * 0.35f) + (canvasWidth * 0.03f) * cos(animTime * 0.18f)
+            val dy = (canvasHeight * 0.05f) * cos(animTime * 0.28f) + (canvasHeight * 0.03f) * sin(animTime * 0.22f)
+            val rotation = 1.2f * sin(animTime * 0.12f)
+
+            matrix.reset()
+            matrix.postTranslate(-bmpW / 2f, -bmpH / 2f)
+            matrix.postScale(finalScale, finalScale)
+            matrix.postRotate(rotation)
+            matrix.postTranslate(canvasWidth / 2f + dx, canvasHeight / 2f + dy)
+
+            // Draw full high-resolution smooth bitmap
+            canvas.drawBitmap(bmp, matrix, cinematicPaint)
+
+            // 2. Soft Dynamic Ambient Light Orb
+            val orbX = canvasWidth / 2f + (canvasWidth * 0.45f) * sin(animTime * 0.3f)
+            val orbY = canvasHeight / 2f + (canvasHeight * 0.45f) * cos(animTime * 0.25f)
+            val orbGradient = RadialGradient(
+                orbX,
+                orbY,
+                canvasWidth * 0.75f,
+                intArrayOf(Color.argb(40, 255, 245, 220), Color.argb(15, 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            overlayPaint.shader = orbGradient
+            canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, overlayPaint)
+
+            // 3. Cinematic Lens Flare Sweep
+            val sweepCycle = (animTime * 0.15f) % 2.5f
+            if (sweepCycle < 1.0f) {
+                val sweepProgress = sweepCycle
+                val shineX = canvasWidth * (sweepProgress * 1.6f - 0.3f)
+                val shineY = canvasHeight * (sweepProgress * 1.6f - 0.3f)
+                val shineGrad = LinearGradient(
+                    shineX - 300f, shineY - 300f,
+                    shineX + 300f, shineY + 300f,
+                    intArrayOf(
+                        Color.TRANSPARENT,
+                        Color.argb(20, 255, 255, 255),
+                        Color.argb(75, 255, 255, 255),
+                        Color.argb(20, 255, 255, 255),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.35f, 0.5f, 0.65f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                shinyPaint.shader = shineGrad
+                canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, shinyPaint)
+            }
+
+            // 4. Floating Atmospheric Light Particles
+            if (particles.isEmpty()) {
+                repeat(22) {
+                    particles.add(
+                        Particle(
+                            x = Random.nextFloat() * canvasWidth,
+                            y = Random.nextFloat() * canvasHeight,
+                            radius = 2f + Random.nextFloat() * 3.5f,
+                            speedY = 14f + Random.nextFloat() * 20f,
+                            speedX = -6f + Random.nextFloat() * 12f,
+                            baseAlpha = 70 + Random.nextInt(110),
+                            phase = Random.nextFloat() * 6.28f
+                        )
+                    )
+                }
+            }
+
+            val dt = 0.016f
+            for (p in particles) {
+                p.y -= p.speedY * dt
+                p.x += (p.speedX + 8f * sin(animTime * 0.5f + p.phase)) * dt
+                if (p.y < -20f) {
+                    p.y = canvasHeight + 20f
+                    p.x = Random.nextFloat() * canvasWidth
+                }
+                if (p.x < -20f) p.x = canvasWidth + 20f
+                if (p.x > canvasWidth + 20f) p.x = -20f
+
+                val currentAlpha = (p.baseAlpha + (35 * sin(animTime * 1.5f + p.phase)).toInt()).coerceIn(20, 220)
+                starPaint.style = Paint.Style.FILL
+                starPaint.color = Color.argb(currentAlpha, 255, 255, 255)
+                canvas.drawCircle(p.x, p.y, p.radius, starPaint)
+            }
         }
     }
 

@@ -1718,7 +1718,7 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
-                        android:text="Live"
+                        android:text="Cinematic"
                         android:textColor="#00E676"
                         android:textSize="12sp"
                         android:textStyle="bold" />

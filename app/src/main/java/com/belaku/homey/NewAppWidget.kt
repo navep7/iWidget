@@ -914,7 +914,7 @@ class NewAppWidget : AppWidgetProvider() {
 
         remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.GONE)
 
-        val typeStr = if (type == "live") "Live" else "Static"
+        val typeStr = if (type == "live") "Cinematic Live" else "Static"
         val targetStr = when (targetKey) {
             "home" -> "Home Screen"
             "lock" -> "Lock Screen"
@@ -924,6 +924,9 @@ class NewAppWidget : AppWidgetProvider() {
 
         remoteViews?.setTextViewText(R.id.tx_wall_post_tap_info, infoText)
         remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.VISIBLE)
+        val manager = AppWidgetManager.getInstance(widgetContext)
+        val provider = ComponentName(widgetContext, NewAppWidget::class.java)
+        remoteViews?.let { manager.updateAppWidget(provider, it) }
 
         if (type == "live") {
             DiffuseWallpaperHelper.ensureLiveWallpaper(widgetContext)
@@ -940,11 +943,11 @@ class NewAppWidget : AppWidgetProvider() {
                 remoteViews?.setViewVisibility(R.id.rl_wallpaper_post_tap_strip, View.GONE)
                 remoteViews?.setViewVisibility(R.id.progressBar_cyclic_wallchange, View.INVISIBLE)
                 remoteViews?.setViewVisibility(R.id.imgbtn_set, View.VISIBLE)
-                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
+                remoteViews?.let { manager.updateAppWidget(provider, it) }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to hide post-tap strip", e)
             }
-        }, 4000L)
+        }, 2500L)
     }
 
     @SuppressLint("SuspiciousIndentation")
@@ -1291,7 +1294,7 @@ class NewAppWidget : AppWidgetProvider() {
 
         val foodCaloriesToday = getFoodCaloriesToday(widgetContext)
         val burntCalories = calculateCaloriesFromSteps(stepsToday, weightKg, heightCm).toInt()
-        remoteViews?.setTextViewText(R.id.tx_active_duration, "Consumed | Burnt: $foodCaloriesToday | $burntCalories kcal")
+        remoteViews?.setTextViewText(R.id.tx_active_duration, "Inn | Out : $foodCaloriesToday | $burntCalories kcal")
 
         var durationMillisTravel = sharedPreferences.getLong(dayKey + "_travel_duration", 0L)
         val baseTimeT = sharedPreferences.getLong("speedChr", 0L)
@@ -1391,6 +1394,10 @@ class NewAppWidget : AppWidgetProvider() {
             setViewVisibility(
                 R.id.ll_activity_states,
                 if (show) View.VISIBLE else View.INVISIBLE
+            )
+            setViewVisibility(
+                R.id.btn_wall_config_badge,
+                if (show) View.INVISIBLE else View.VISIBLE
             )
 
             setViewVisibility(R.id.rl_setwall, if (show) View.INVISIBLE else View.VISIBLE)
@@ -1812,9 +1819,12 @@ class NewAppWidget : AppWidgetProvider() {
 
             if (noRewards > 1) {
                 wallColors()
+                remoteViews?.setViewVisibility(R.id.imgbtn_set, View.VISIBLE)
+                remoteViews?.setViewVisibility(R.id.progressBar_cyclic_wallchange, View.INVISIBLE)
                 remoteViews?.setTextViewText(R.id.tx_rewards_count, "$noRewards")
             } else {
                 remoteViews?.setViewVisibility(R.id.imgbtn_set, View.INVISIBLE)
+                remoteViews?.setViewVisibility(R.id.progressBar_cyclic_wallchange, View.INVISIBLE)
                 remoteViews?.setTextViewText(R.id.tx_rewards_count, "\uD83D\uDC41\uFE0FAD!")
              /*   remoteViews?.setOnClickPendingIntent(
                     R.id.imgbtn_set, PendingIntent.getActivity(
