@@ -89,16 +89,21 @@ class StepsAdapter(
         val foodCaloriesForDay = NewAppWidget.getFoodCaloriesForDate(contx, targetDate)
         holder.txTitle.text = days[realPosition]
        // makeToast(contx, "StA ~ " + strT)
+        val calorieBalance = foodCaloriesForDay - kCal
+        val netDeficit = -calorieBalance
+        val weightGrams = (kotlin.math.abs(netDeficit) / 7.7f).toInt()
+        val deficitText = if (netDeficit >= 0) "Deficit: ${netDeficit} kcal (~${weightGrams}g loss)" else "Surplus: ${-netDeficit} kcal (~${weightGrams}g gain)"
+
         if (strT == "walk") {
             holder.txSteps.text = "$steps steps\n~ $km km\n~ $kCal kCal\nWalk: $strDurationWalk\nRun: $strDurationRun\nCycle: $strDurationCycle"
             holder.txActiveDuration.visibility = View.VISIBLE
-            holder.txActiveDuration.text = "Consumed | Burnt: $foodCaloriesForDay | $kCal kcal"
+            holder.txActiveDuration.text = " Inn | Out: $foodCaloriesForDay | $kCal kcal\n$deficitText"
             holder.progressSteps.max = 10000
         }
         else {
             holder.txSteps.text = "Max ~ ${stepsData[realPosition]} KmpH"
             holder.txActiveDuration.visibility = View.VISIBLE
-            holder.txActiveDuration.text = "Consumed | Burnt: $foodCaloriesForDay | $kCal kcal"
+            holder.txActiveDuration.text = " Inn | Out: $foodCaloriesForDay | $kCal kcal\n$deficitText"
             holder.progressSteps.max = 125
         }
 

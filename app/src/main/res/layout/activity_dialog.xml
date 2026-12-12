@@ -209,7 +209,7 @@
             android:background="@drawable/rounded_corner_gray"
             android:scaleType="fitXY"
             android:padding="10dp"
-            android:contentDescription="Bluetooth" />
+            android:contentDescription="Slot 4" />
 
         <ImageButton
             android:id="@+id/menu2_imgbtn5"
@@ -219,7 +219,7 @@
             android:background="@drawable/rounded_corner_gray"
             android:scaleType="fitXY"
             android:padding="10dp"
-            android:contentDescription="AI" />
+            android:contentDescription="Slot 5" />
 
     </LinearLayout>
     </LinearLayout>

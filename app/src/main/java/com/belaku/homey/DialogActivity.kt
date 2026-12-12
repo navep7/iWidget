@@ -404,6 +404,8 @@ class DialogActivity : AppCompatActivity() {
             }
         }
 
+
+
         dialogIntentStr = intent.getStringExtra("DialogIntent")?.toString() ?: ""
    //     makeToast(applicationContext,dialogIntentStr.toString())
 
@@ -2303,7 +2305,24 @@ class DialogActivity : AppCompatActivity() {
         val modelsToTry = listOf("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite")
         var lastException: Exception? = null
 
+        val waitingTexts = listOf(
+            "almost there, pls wait a bit..",
+            "analyzing food nutrients, almost done...",
+            "switching AI engine, give us a moment...",
+            "crunching numbers and calories, hang on...",
+            "refining analysis with secondary model..."
+        )
+        var msgIndex = 0
+
         for (modelName in modelsToTry) {
+            if (modelName != modelsToTry.first()) {
+                val msg = waitingTexts[msgIndex % waitingTexts.size]
+                msgIndex++
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+
             val model = Firebase.ai(backend = GenerativeBackend.googleAI())
                 .generativeModel(modelName)
 
@@ -2321,10 +2340,15 @@ class DialogActivity : AppCompatActivity() {
                     }
                 } catch (ex: Exception) {
                     lastException = ex
-                    val msg = (ex.message ?: "").lowercase()
-                    val isHighDemand = msg.contains("high demand") || msg.contains("overloaded") || msg.contains("503") || msg.contains("resource_exhausted")
+                    val errMessage = (ex.message ?: "").lowercase()
+                    val isHighDemand = errMessage.contains("high demand") || errMessage.contains("overloaded") || errMessage.contains("503") || errMessage.contains("resource_exhausted")
 
                     if (isHighDemand && attempt < 3) {
+                        val msg = waitingTexts[msgIndex % waitingTexts.size]
+                        msgIndex++
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+                        }
                         kotlinx.coroutines.delay(1000L * attempt)
                         continue
                     }

@@ -713,26 +713,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun populateKeys() {
+        arrayListKeys.clear()
+        arrayListKeysTxViews.clear()
 
         sharedPreferences.getStringSet("wallKeys", null)?.let { arrayListKeys.addAll(it) }
 
-        if (arrayListKeys.size == 0) {
-            arrayListKeys.add("Nature")
-            addWallKey("Nature", true)
-            arrayListKeys.add("Material Design")
-            addWallKey("Material Design", false)
-            arrayListKeys.add("iPhone Wallpapers")
-            addWallKey("iPhone Wallpapers", false)
-            arrayListKeys.add("Birds")
-            addWallKey("Birds", false)
-            arrayListKeys.add("CountrySide")
-            addWallKey("CountrySide", false)
-            arrayListKeys.add("Low Angle Photography")
-            addWallKey("Low Angle Photography", false)
-            arrayListKeys.add("Cherry Blossoms")
-            addWallKey("Cherry Blossoms", false)
-            arrayListKeys.add("Colorful Bokeh Lights")
-            addWallKey("Colorful Bokeh Lights", false)
+        val defaultKeys = listOf(
+            "Nature",
+            "3D Parallax",
+            "Material Design",
+            "iPhone Wallpapers",
+            "Birds",
+            "CountrySide",
+            "Low Angle Photography",
+            "Cherry Blossoms",
+            "Colorful Bokeh Lights"
+        )
+
+        for (key in defaultKeys) {
+            if (!arrayListKeys.contains(key)) {
+                arrayListKeys.add(key)
+            }
+        }
+
+        sharedPreferencesEditor.putStringSet("wallKeys", HashSet(arrayListKeys)).apply()
+
+        val currentWallType = sharedPreferences.getString("walltype", "Nature") ?: "Nature"
+
+        for (i in 0 until arrayListKeys.size) {
+            val key = arrayListKeys[i]
+            val isSelected = key.equals(currentWallType, ignoreCase = true)
+            addWallKey(key, isSelected)
         }
     }
 

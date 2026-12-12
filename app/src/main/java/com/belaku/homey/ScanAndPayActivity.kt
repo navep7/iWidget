@@ -70,6 +70,7 @@ class ScanAndPayActivity : AppCompatActivity() {
     private var pendingAmount: String = ""
     private var pendingDescription: String = ""
     private var pendingTxnRef: String = ""
+    private var isWaitingForP2PResult = false
 
     private val upiPaymentLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -275,6 +276,8 @@ class ScanAndPayActivity : AppCompatActivity() {
             Toast.makeText(this, "Copied UPI ID as backup: $pendingPayeeVpa", Toast.LENGTH_SHORT).show()
         }
 
+        Toast.makeText(this, "Tap 'Send to Mobile/UPI' and paste UPI to complete!", Toast.LENGTH_LONG).show()
+
         val upiIntent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUriString))
         val chooser = Intent.createChooser(upiIntent, "Pay Merchant with")
 
@@ -430,26 +433,40 @@ class ScanAndPayActivity : AppCompatActivity() {
     }
 
     private fun showPersonalPaymentConfirmation(appName: String, pkg: String) {
+        isWaitingForP2PResult = true
+        Toast.makeText(this, "Tap 'Send to Mobile/UPI' and paste UPI to complete!", Toast.LENGTH_LONG).show()
         openUpiAppHome(pkg)
+    }
 
-        AlertDialog.Builder(this)
-            .setTitle("Record Personal Payment")
-            .setMessage("Did your payment of $pendingAmount via $appName to $pendingPayeeName ($pendingPayeeVpa) complete successfully?")
-            .setPositiveButton("Yes, Success") { _, _ ->
-                val transaction = UpiTransaction(
-                    payeeName = pendingPayeeName,
-                    payeeVpa = pendingPayeeVpa,
-                    amount = pendingAmount.ifBlank { "₹0.00" },
-                    description = pendingDescription,
-                    place = getCurrentTxPlace(),
-                    txnId = pendingTxnRef.ifBlank { "TXN" + (System.currentTimeMillis() % 10000000) },
-                    status = "SUCCESS"
-                )
-                recordSuccessfulTransaction(transaction)
-                Toast.makeText(this, "Transaction recorded successfully", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("No", null)
-            .show()
+    override fun onResume() {
+        super.onResume()
+        if (isWaitingForP2PResult) {
+            isWaitingForP2PResult = false
+            val finalTxnId = if (pendingTxnRef.isNotBlank()) pendingTxnRef else "TXN" + (System.currentTimeMillis() % 10000000)
+            val transaction = UpiTransaction(
+                payeeName = if (pendingPayeeName.isNotBlank()) pendingPayeeName else "Personal Payment",
+                payeeVpa = pendingPayeeVpa,
+                amount = pendingAmount.ifBlank { "₹0.00" },
+                description = pendingDescription,
+                place = getCurrentTxPlace(),
+                txnId = finalTxnId,
+                status = "SUCCESS"
+            )
+            recordSuccessfulTransaction(transaction)
+
+            Snackbar.make(
+                findViewById(R.id.main),
+                "Transaction added for $pendingPayeeName",
+                Snackbar.LENGTH_LONG
+            ).setAction("Undo") {
+                if (transactionList.isNotEmpty()) {
+                    transactionList.removeAt(0)
+                    saveTransactionsToPrefs()
+                    updateUiState()
+                    Toast.makeText(this, "Transaction removed", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+        }
     }
 
     private fun recordSuccessfulTransaction(transaction: UpiTransaction) {

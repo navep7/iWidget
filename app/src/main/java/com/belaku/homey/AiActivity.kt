@@ -117,6 +117,13 @@ class AiActivity : AppCompatActivity(), AppsAdapter.RvEvent, TextToSpeech.OnInit
 
     private fun generateAIresponse(generativeModel: GenerativeModel, prompt: String) {
         txAi.setText("Generating AI response, please wait...")
+        val progressDialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Gemini AI")
+            .setMessage("Generating AI response, please wait...")
+            .setCancelable(false)
+            .create()
+        progressDialog.show()
+
         lifecycleScope.launch {
             try {
                 val modelsToTry = listOf("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite")
@@ -178,6 +185,10 @@ class AiActivity : AppCompatActivity(), AppsAdapter.RvEvent, TextToSpeech.OnInit
                  }
                  makeToast(aiContx, errorText)
                  txAi.setText(errorText)
+            } finally {
+                try {
+                    progressDialog.dismiss()
+                } catch (_: Exception) {}
             }
         }
     }

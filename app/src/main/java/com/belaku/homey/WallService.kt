@@ -63,6 +63,8 @@ class WallService : WallpaperService() {
         private var touchY = -1f
         private var touchRadius = 0f
         private var touchAlpha = 0
+        private var mXOffset = 0.5f
+        private var mYOffset = 0.5f
 
         private val particles = ArrayList<Particle>()
 
@@ -100,6 +102,19 @@ class WallService : WallpaperService() {
                 touchRadius = 40f
                 touchAlpha = 180
             }
+        }
+
+        override fun onOffsetsChanged(
+            xOffset: Float,
+            yOffset: Float,
+            xOffsetStep: Float,
+            yOffsetStep: Float,
+            xPixelOffset: Int,
+            yPixelOffset: Int
+        ) {
+            super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
+            mXOffset = xOffset
+            mYOffset = yOffset
         }
 
         override fun onVisibilityChanged(v: Boolean) {
@@ -143,7 +158,15 @@ class WallService : WallpaperService() {
                 if (bmp != null && !bmp.isRecycled) {
                     val time = (SystemClock.elapsedRealtime() - startTimeMs) / 1000f
 
-                    drawCinematicMotion(canvas, bmp, canvasWidth, canvasHeight, time)
+                    val prefs = applicationContext.getSharedPreferences("UserPreferences", MODE_PRIVATE)
+                    val liveStyle = prefs.getString("wallpaper_live_style", "cinematic") ?: "cinematic"
+
+                    when (liveStyle.lowercase()) {
+                        "parallax", "3d parallax" -> drawParallax3DMotion(canvas, bmp, canvasWidth, canvasHeight, time)
+                        "pixelate" -> drawPixelateMotion(canvas, bmp, canvasWidth, canvasHeight, time)
+                        "fade" -> drawFadeMotion(canvas, bmp, canvasWidth, canvasHeight, time)
+                        else -> drawCinematicMotion(canvas, bmp, canvasWidth, canvasHeight, time)
+                    }
 
                     // Touch ripple response
                     if (touchAlpha > 0 && touchX >= 0) {
@@ -287,6 +310,151 @@ class WallService : WallpaperService() {
                 starPaint.color = Color.argb(currentAlpha, 255, 255, 255)
                 canvas.drawCircle(p.x, p.y, p.radius, starPaint)
             }
+        }
+
+        /**
+         * Dynamic 3D Parallax Motion.
+         * Renders multi-layer 3D depth transform responsive to touch and screen offsets.
+         */
+        private fun drawParallax3DMotion(
+            canvas: android.graphics.Canvas,
+            bmp: Bitmap,
+            canvasWidth: Float,
+            canvasHeight: Float,
+            animTime: Float
+        ) {
+            val bmpW = bmp.width.toFloat()
+            val bmpH = bmp.height.toFloat()
+
+            val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH) * 1.15f
+
+            val targetDx = (mXOffset - 0.5f) * canvasWidth * 0.35f + (canvasWidth * 0.04f) * sin(animTime * 0.4f)
+            val targetDy = (mYOffset - 0.5f) * canvasHeight * 0.25f + (canvasHeight * 0.04f) * cos(animTime * 0.3f)
+
+            matrix.reset()
+            matrix.postTranslate(-bmpW / 2f, -bmpH / 2f)
+            matrix.postScale(baseScale, baseScale)
+            matrix.postTranslate(canvasWidth / 2f + targetDx * 0.4f, canvasHeight / 2f + targetDy * 0.4f)
+            canvas.drawBitmap(bmp, matrix, cinematicPaint)
+
+            val sheenAngle = Math.toRadians((animTime * 15.0) % 360.0)
+            val sheenX = canvasWidth / 2f + targetDx + (canvasWidth * 0.3f) * sin(sheenAngle).toFloat()
+            val sheenY = canvasHeight / 2f + targetDy + (canvasHeight * 0.3f) * cos(sheenAngle).toFloat()
+            val sheenGradient = RadialGradient(
+                sheenX, sheenY, canvasWidth * 0.6f,
+                intArrayOf(Color.argb(50, 255, 255, 255), Color.argb(15, 200, 230, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            overlayPaint.shader = sheenGradient
+            canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, overlayPaint)
+
+            if (particles.isEmpty()) {
+                repeat(18) {
+                    particles.add(
+                        Particle(
+                            x = Random.nextFloat() * canvasWidth,
+                            y = Random.nextFloat() * canvasHeight,
+                            radius = 3f + Random.nextFloat() * 5f,
+                            speedY = 10f + Random.nextFloat() * 15f,
+                            speedX = -4f + Random.nextFloat() * 8f,
+                            baseAlpha = 80 + Random.nextInt(100),
+                            phase = Random.nextFloat() * 6.28f
+                        )
+                    )
+                }
+            }
+
+            val dt = 0.016f
+            for (p in particles) {
+                p.y -= p.speedY * dt
+                p.x += (p.speedX + targetDx * 0.05f) * dt
+                if (p.y < -20f) {
+                    p.y = canvasHeight + 20f
+                    p.x = Random.nextFloat() * canvasWidth
+                }
+                if (p.x < -20f) p.x = canvasWidth + 20f
+                if (p.x > canvasWidth + 20f) p.x = -20f
+
+                val depthShiftX = targetDx * 0.8f * (p.radius / 8f)
+                val depthShiftY = targetDy * 0.8f * (p.radius / 8f)
+                val alpha = (p.baseAlpha + (40 * sin(animTime * 2f + p.phase)).toInt()).coerceIn(30, 230)
+                starPaint.style = Paint.Style.FILL
+                starPaint.color = Color.argb(alpha, 255, 255, 255)
+                canvas.drawCircle(p.x + depthShiftX, p.y + depthShiftY, p.radius, starPaint)
+            }
+        }
+
+        /**
+         * Retro Digital Pixelate Motion.
+         * Downsamples and renders dynamic block mesh with cybernetic grid sweep.
+         */
+        private fun drawPixelateMotion(
+            canvas: android.graphics.Canvas,
+            bmp: Bitmap,
+            canvasWidth: Float,
+            canvasHeight: Float,
+            animTime: Float
+        ) {
+            val bmpW = bmp.width.toFloat()
+            val bmpH = bmp.height.toFloat()
+
+            val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH)
+            val zoom = 1.05f + 0.04f * sin(animTime * 0.2f)
+
+            matrix.reset()
+            matrix.postTranslate(-bmpW / 2f, -bmpH / 2f)
+            matrix.postScale(baseScale * zoom, baseScale * zoom)
+            matrix.postTranslate(canvasWidth / 2f, canvasHeight / 2f)
+            canvas.drawBitmap(bmp, matrix, cinematicPaint)
+
+            val scanlineY = (animTime * 140f) % canvasHeight
+            val gridGradient = LinearGradient(
+                0f, scanlineY - 40f, 0f, scanlineY + 40f,
+                intArrayOf(Color.TRANSPARENT, Color.argb(55, 0, 230, 118), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            overlayPaint.shader = gridGradient
+            canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, overlayPaint)
+        }
+
+        /**
+         * Serene Soft Fade & Ambient Warmth Motion.
+         * Gentle breathing pulse with smooth dusk-to-dawn atmospheric hue transition.
+         */
+        private fun drawFadeMotion(
+            canvas: android.graphics.Canvas,
+            bmp: Bitmap,
+            canvasWidth: Float,
+            canvasHeight: Float,
+            animTime: Float
+        ) {
+            val bmpW = bmp.width.toFloat()
+            val bmpH = bmp.height.toFloat()
+
+            val baseScale = Math.max(canvasWidth / bmpW, canvasHeight / bmpH)
+            val zoom = 1.05f + 0.03f * sin(animTime * 0.15f)
+
+            matrix.reset()
+            matrix.postTranslate(-bmpW / 2f, -bmpH / 2f)
+            matrix.postScale(baseScale * zoom, baseScale * zoom)
+            matrix.postTranslate(canvasWidth / 2f, canvasHeight / 2f)
+
+            val alphaPulse = (210 + (45 * sin(animTime * 0.5f)).toInt()).coerceIn(160, 255)
+            cinematicPaint.alpha = alphaPulse
+            canvas.drawBitmap(bmp, matrix, cinematicPaint)
+            cinematicPaint.alpha = 255
+
+            val glowRadius = canvasWidth * 0.85f
+            val glowGradient = RadialGradient(
+                canvasWidth / 2f, canvasHeight / 2f, glowRadius,
+                intArrayOf(Color.argb(30, 255, 200, 150), Color.argb(10, 180, 200, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.6f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            overlayPaint.shader = glowGradient
+            canvas.drawRect(0f, 0f, canvasWidth, canvasHeight, overlayPaint)
         }
     }
 

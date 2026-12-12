@@ -122,6 +122,8 @@ class StepsService : Service() {
 
     private lateinit var fusedLocationProviderClient: FusedLocationProviderClient
     private lateinit var locationCallback: LocationCallback
+    private var mWifiReceiver: BroadcastReceiver? = null
+    private var mBluetoothStateReceiver: BroadcastReceiver? = null
 
     override fun onBind(p0: Intent?): IBinder? {
         return null
@@ -412,7 +414,7 @@ class StepsService : Service() {
     }
 
     private fun WifiState(contx: StepsService) {
-        val mWifiReceiver: BroadcastReceiver = object : BroadcastReceiver() {
+        mWifiReceiver = object : BroadcastReceiver() {
 
 
             override fun onReceive(p0: Context?, intent: Intent?) {
@@ -471,7 +473,7 @@ class StepsService : Service() {
 
     private fun BluetoothState(contx: StepsService) {
 
-        val mBluetoothStateReceiver = object : BroadcastReceiver() {
+        mBluetoothStateReceiver = object : BroadcastReceiver() {
             @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
             override fun onReceive(context: Context, intent: Intent) {
 
@@ -738,6 +740,23 @@ class StepsService : Service() {
     override fun onDestroy() {
         if (::fusedLocationProviderClient.isInitialized && ::locationCallback.isInitialized) {
             fusedLocationProviderClient.removeLocationUpdates(locationCallback)
+        }
+        if (::sensorManager.isInitialized && ::mSensorEventListener.isInitialized) {
+            sensorManager.unregisterListener(mSensorEventListener)
+        }
+        mWifiReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (e: Exception) {
+                Log.e("StepsService", "Error unregistering wifi receiver", e)
+            }
+        }
+        mBluetoothStateReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (e: Exception) {
+                Log.e("StepsService", "Error unregistering bluetooth receiver", e)
+            }
         }
         serviceJob.cancel()
         Toast.makeText(

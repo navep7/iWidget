@@ -658,6 +658,14 @@ class NewAppWidget : AppWidgetProvider() {
             getPendingSelfIntent(context, WALL_MODE_LIVE)
         )
         remoteViews?.setOnClickPendingIntent(
+            R.id.tx_wall_mode_pixelate,
+            getPendingSelfIntent(context, WALL_MODE_PIXELATE)
+        )
+        remoteViews?.setOnClickPendingIntent(
+            R.id.tx_wall_mode_cinematic,
+            getPendingSelfIntent(context, WALL_MODE_CINEMATIC)
+        )
+        remoteViews?.setOnClickPendingIntent(
             R.id.ll_wall_target_home,
             getPendingSelfIntent(context, WALL_TARGET_HOME)
         )
@@ -859,23 +867,38 @@ class NewAppWidget : AppWidgetProvider() {
     private fun updateWallpaperConfigUi(remoteViews: RemoteViews?) {
         if (remoteViews == null) return
         val type = sharedPreferences.getString("wallpaper_type", "live") ?: "live"
+        val liveStyle = sharedPreferences.getString("wallpaper_live_style", "cinematic") ?: "cinematic"
         val target = sharedPreferences.getString("wallpaper_target", "both") ?: "both"
 
         val activeColor = Color.parseColor("#00E676")
         val inactiveColor = Color.WHITE
 
-        if (type == "static") {
-            remoteViews.setInt(R.id.tx_wall_mode_static, "setBackgroundResource", R.drawable.bg_wall_option_selected)
-            remoteViews.setTextColor(R.id.tx_wall_mode_static, activeColor)
-            remoteViews.setInt(R.id.tx_wall_mode_live, "setBackgroundResource", R.drawable.bg_wall_option_unselected)
-            remoteViews.setTextColor(R.id.tx_wall_mode_live, inactiveColor)
-        } else {
-            remoteViews.setInt(R.id.tx_wall_mode_live, "setBackgroundResource", R.drawable.bg_wall_option_selected)
-            remoteViews.setTextColor(R.id.tx_wall_mode_live, activeColor)
-            remoteViews.setInt(R.id.tx_wall_mode_static, "setBackgroundResource", R.drawable.bg_wall_option_unselected)
-            remoteViews.setTextColor(R.id.tx_wall_mode_static, inactiveColor)
+        val isStatic = type == "static"
+        val isLive = !isStatic
+
+        // Main top-level options: Static vs Live
+        remoteViews.setInt(R.id.tx_wall_mode_static, "setBackgroundResource", if (isStatic) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
+        remoteViews.setTextColor(R.id.tx_wall_mode_static, if (isStatic) activeColor else inactiveColor)
+
+        remoteViews.setInt(R.id.tx_wall_mode_live, "setBackgroundResource", if (isLive) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
+        remoteViews.setTextColor(R.id.tx_wall_mode_live, if (isLive) activeColor else inactiveColor)
+
+        // Live sub-options (Pixelate, Cinematic) visible only when Live is selected
+        remoteViews.setViewVisibility(R.id.ll_wall_live_styles_container, if (isLive) View.VISIBLE else View.GONE)
+
+        if (isLive) {
+            val styleKey = liveStyle.lowercase()
+            val isPixelate = styleKey == "pixelate"
+            val isCinematic = !isPixelate
+
+            remoteViews.setInt(R.id.tx_wall_mode_pixelate, "setBackgroundResource", if (isPixelate) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
+            remoteViews.setTextColor(R.id.tx_wall_mode_pixelate, if (isPixelate) activeColor else inactiveColor)
+
+            remoteViews.setInt(R.id.tx_wall_mode_cinematic, "setBackgroundResource", if (isCinematic) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
+            remoteViews.setTextColor(R.id.tx_wall_mode_cinematic, if (isCinematic) activeColor else inactiveColor)
         }
 
+        // Target options: Home, Lock, Both
         val isHome = target == "home"
         remoteViews.setInt(R.id.ll_wall_target_home, "setBackgroundResource", if (isHome) R.drawable.bg_wall_option_selected else R.drawable.bg_wall_option_unselected)
         remoteViews.setTextColor(R.id.tx_wall_target_home, if (isHome) activeColor else inactiveColor)
@@ -894,6 +917,7 @@ class NewAppWidget : AppWidgetProvider() {
 
     private fun applyWallpaperTarget(targetKey: String) {
         val type = sharedPreferences.getString("wallpaper_type", "live") ?: "live"
+        val liveStyle = sharedPreferences.getString("wallpaper_live_style", "cinematic") ?: "cinematic"
 
         val homeMode = when (targetKey) {
             "home", "both" -> type
@@ -914,7 +938,11 @@ class NewAppWidget : AppWidgetProvider() {
 
         remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, View.GONE)
 
-        val typeStr = if (type == "live") "Cinematic Live" else "Static"
+        val styleDisplay = when (liveStyle.lowercase()) {
+            "pixelate" -> "Pixelate"
+            else -> "Cinematic"
+        }
+        val typeStr = if (type == "live") "$styleDisplay Live" else "Static"
         val targetStr = when (targetKey) {
             "home" -> "Home Screen"
             "lock" -> "Lock Screen"
@@ -1294,7 +1322,7 @@ class NewAppWidget : AppWidgetProvider() {
 
         val foodCaloriesToday = getFoodCaloriesToday(widgetContext)
         val burntCalories = calculateCaloriesFromSteps(stepsToday, weightKg, heightCm).toInt()
-        remoteViews?.setTextViewText(R.id.tx_active_duration, "Inn | Out : $foodCaloriesToday | $burntCalories kcal")
+        remoteViews?.setTextViewText(R.id.tx_active_duration, " Inn | Out: $foodCaloriesToday | $burntCalories kcal")
 
         var durationMillisTravel = sharedPreferences.getLong(dayKey + "_travel_duration", 0L)
         val baseTimeT = sharedPreferences.getLong("speedChr", 0L)
@@ -2279,11 +2307,29 @@ class NewAppWidget : AppWidgetProvider() {
             WALL_MODE_STATIC -> {
                 sharedPreferencesEditor.putString("wallpaper_type", "static").apply()
                 updateWallpaperConfigUi(remoteViews)
+                WallService.notifyWallpaperUpdated()
                 remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_MODE_LIVE -> {
-                sharedPreferencesEditor.putString("wallpaper_type", "live").apply()
+                val currentStyle = sharedPreferences.getString("wallpaper_live_style", "cinematic") ?: "cinematic"
+                sharedPreferencesEditor.putString("wallpaper_type", "live")
+                    .putString("wallpaper_live_style", currentStyle).apply()
                 updateWallpaperConfigUi(remoteViews)
+                WallService.notifyWallpaperUpdated()
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
+            }
+            WALL_MODE_PIXELATE -> {
+                sharedPreferencesEditor.putString("wallpaper_type", "live")
+                    .putString("wallpaper_live_style", "pixelate").apply()
+                updateWallpaperConfigUi(remoteViews)
+                WallService.notifyWallpaperUpdated()
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
+            }
+            WALL_MODE_CINEMATIC -> {
+                sharedPreferencesEditor.putString("wallpaper_type", "live")
+                    .putString("wallpaper_live_style", "cinematic").apply()
+                updateWallpaperConfigUi(remoteViews)
+                WallService.notifyWallpaperUpdated()
                 remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_TARGET_HOME -> {
@@ -3208,6 +3254,10 @@ class NewAppWidget : AppWidgetProvider() {
         private const val WALL_CONFIG_REFRESH = "wallConfigRefresh"
         private const val WALL_MODE_STATIC = "wallModeStatic"
         private const val WALL_MODE_LIVE = "wallModeLive"
+        private const val WALL_MODE_PIXELATE = "wallModePixelate"
+        private const val WALL_MODE_CINEMATIC = "wallModeCinematic"
+        private const val WALL_MODE_PARALLAX = "wallModeParallax"
+        private const val WALL_MODE_FADE = "wallModeFade"
         private const val WALL_TARGET_HOME = "wallTargetHome"
         private const val WALL_TARGET_LOCK = "wallTargetLock"
         private const val WALL_TARGET_BOTH = "wallTargetBoth"
