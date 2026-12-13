@@ -116,6 +116,8 @@ import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback
 import com.google.android.material.tabs.TabLayout
@@ -329,7 +331,9 @@ class DialogActivity : AppCompatActivity() {
         }
 
         imgbtnRefreshStocks.setOnClickListener {
-            refreshAllStocks()
+            showMultipleInterstitialAdsThen(2) {
+                refreshAllStocks()
+            }
         }
 
         btnOk.setOnClickListener {
@@ -370,9 +374,11 @@ class DialogActivity : AppCompatActivity() {
         }
 
         menuAi.setOnClickListener {
-            val aiIntent = Intent(this, AiActivity::class.java)
-            aiIntent.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or FLAG_ACTIVITY_NEW_TASK)
-            startActivity(aiIntent)
+            showInterstitialAdThen {
+                val aiIntent = Intent(this, AiActivity::class.java)
+                aiIntent.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or FLAG_ACTIVITY_NEW_TASK)
+                startActivity(aiIntent)
+            }
         }
 
         menu2AugmentedMeasurement.setOnClickListener {
@@ -382,15 +388,19 @@ class DialogActivity : AppCompatActivity() {
         }
 
         menu2MeasureCalories.setOnClickListener {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                launchFoodCamera()
-            } else {
-                foodCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            showInterstitialAdThen {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    launchFoodCamera()
+                } else {
+                    foodCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                }
             }
         }
 
         btnFoodHistoryBubble.setOnClickListener {
-            showFoodHistory()
+            showInterstitialAdThen {
+                showFoodHistory()
+            }
         }
 
         menu2Record.setOnClickListener {
@@ -2402,6 +2412,47 @@ class DialogActivity : AppCompatActivity() {
             newWidth = (maxDimension * ratio).toInt()
         }
         return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
+    }
+
+    private fun showInterstitialAdThen(onAdDismissed: () -> Unit) {
+        val adRequest = AdRequest.Builder().build()
+        InterstitialAd.load(
+            this,
+            getString(R.string.admob_interestial_ad),
+            adRequest,
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(interstitialAd: InterstitialAd) {
+                    if (isFinishing || isDestroyed) {
+                        onAdDismissed()
+                        return
+                    }
+                    interstitialAd.fullScreenContentCallback = object : FullScreenContentCallback() {
+                        override fun onAdDismissedFullScreenContent() {
+                            onAdDismissed()
+                        }
+
+                        override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                            onAdDismissed()
+                        }
+                    }
+                    interstitialAd.show(this@DialogActivity)
+                }
+
+                override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                    onAdDismissed()
+                }
+            }
+        )
+    }
+
+    private fun showMultipleInterstitialAdsThen(count: Int, onComplete: () -> Unit) {
+        if (count <= 0) {
+            onComplete()
+            return
+        }
+        showInterstitialAdThen {
+            showMultipleInterstitialAdsThen(count - 1, onComplete)
+        }
     }
 
     override fun onDestroy() {
