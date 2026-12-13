@@ -126,6 +126,8 @@ import java.util.Date
 import java.util.Locale
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.toBitmap
+import com.belaku.AppPrediction
+import com.belaku.getCachedAppIcon
 import com.belaku.getPredictedAppsForCurrentTimeWindow
 import com.belaku.homey.MainActivity.Companion.predictedApps
 import com.belaku.homey.StepsService.Companion.ismLatLngInitialized
@@ -1010,27 +1012,19 @@ class NewAppWidget : AppWidgetProvider() {
         val rlIds = intArrayOf(R.id.rl_app1, R.id.rl_app2, R.id.rl_app3, R.id.rl_app4, R.id.rl_app5)
         val imgvIds = intArrayOf(R.id.imgv_app1, R.id.imgv_app2, R.id.imgv_app3, R.id.imgv_app4, R.id.imgv_app5)
 
-        val preds = try {
-            val p = predictedApps
-            if (p.isNotEmpty()) p else getPredictedAppsForCurrentTimeWindow(widgetContext)
-        } catch (e: Exception) {
-            try {
-                getPredictedAppsForCurrentTimeWindow(widgetContext)
-            } catch (ex: Exception) {
-                arrayListOf()
-            }
-        }
+        val preds = getOrUpdatePredictedApps(forceRefresh = false)
 
         if (preds.isNotEmpty()) {
             var count = 0
             for (i in preds) {
                 if (count >= 5) break
                 try {
-                    val iconDrawable = widgetContext.packageManager.getApplicationIcon(i.packageName)
-                    val bitmap = iconDrawable.toBitmap(120, 120)
-                    remoteViews?.setImageViewBitmap(imgvIds[count], bitmap)
-                    remoteViews?.setViewVisibility(rlIds[count], View.VISIBLE)
-                    count++
+                    val bitmap = getCachedAppIcon(widgetContext, i.packageName)
+                    if (bitmap != null) {
+                        remoteViews?.setImageViewBitmap(imgvIds[count], bitmap)
+                        remoteViews?.setViewVisibility(rlIds[count], View.VISIBLE)
+                        count++
+                    }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error setting predicted app icon for ${i.packageName}", e)
                 }
@@ -2381,11 +2375,11 @@ class NewAppWidget : AppWidgetProvider() {
                 remoteViews?.setTextViewText(R.id.tx_act_count, waterCount.toString() + "\uD800\uDCEF")
             }
 
-            APP1_CLICK -> if (predictedApps.isNotEmpty()) launchApp(widgetContext, predictedApps.get(0).packageName) else makeToast(widgetContext,"notI")
-            APP2_CLICK -> if (predictedApps.isNotEmpty()) if (predictedApps.size > 1) launchApp(widgetContext, predictedApps.get(1).packageName)
-            APP3_CLICK -> if (predictedApps.isNotEmpty()) if (predictedApps.size > 2) launchApp(widgetContext, predictedApps.get(2).packageName)
-            APP4_CLICK -> if (predictedApps.isNotEmpty()) if (predictedApps.size > 3) launchApp(widgetContext, predictedApps.get(3).packageName)
-            APP5_CLICK -> if (predictedApps.isNotEmpty()) if (predictedApps.size > 4) launchApp(widgetContext, predictedApps.get(4).packageName)
+            APP1_CLICK -> launchPredictedAppAt(0)
+            APP2_CLICK -> launchPredictedAppAt(1)
+            APP3_CLICK -> launchPredictedAppAt(2)
+            APP4_CLICK -> launchPredictedAppAt(3)
+            APP5_CLICK -> launchPredictedAppAt(4)
         }
     }
 
@@ -2605,6 +2599,21 @@ class NewAppWidget : AppWidgetProvider() {
         }
     }
 
+
+    private fun getOrUpdatePredictedApps(forceRefresh: Boolean = false): ArrayList<AppPrediction> {
+        val preds = getPredictedAppsForCurrentTimeWindow(widgetContext, forceRefresh)
+        try {
+            MainActivity.predictedApps = preds
+        } catch (_: Exception) {}
+        return preds
+    }
+
+    private fun launchPredictedAppAt(index: Int) {
+        val preds = getOrUpdatePredictedApps(forceRefresh = false)
+        if (index in 0 until preds.size) {
+            launchApp(widgetContext, preds[index].packageName)
+        }
+    }
 
     private fun launchApp(context: Context, pkgName: String) {
         // getLaunchIntentForPackage() returns null for packages with no launcher activity,

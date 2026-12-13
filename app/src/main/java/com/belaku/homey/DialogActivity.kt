@@ -80,6 +80,7 @@ import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import com.belaku.FinnhubApiService
 import com.belaku.Stock
+import com.belaku.getCachedAppIcon
 import com.belaku.getPredictedAppsForCurrentTimeWindow
 import io.finnhub.api.apis.DefaultApi
 import io.finnhub.api.infrastructure.ApiClient
@@ -823,7 +824,7 @@ class DialogActivity : AppCompatActivity() {
         val widgetScope = CoroutineScope(Dispatchers.Main)
         widgetScope.launch {
             predictedApps = withContext(Dispatchers.IO) {
-                getPredictedAppsForCurrentTimeWindow(applicationContext)
+                getPredictedAppsForCurrentTimeWindow(applicationContext, forceRefresh = true)
             }
 
             val rlIds = intArrayOf(R.id.rl_app1, R.id.rl_app2, R.id.rl_app3, R.id.rl_app4, R.id.rl_app5)
@@ -834,12 +835,12 @@ class DialogActivity : AppCompatActivity() {
                 for (i in predictedApps) {
                     if (count >= 5) break
                     try {
-                        val iconDrawable =
-                            applicationContext.packageManager.getApplicationIcon(i.packageName)
-                        val bitmap = iconDrawable.toBitmap(120, 120)
-                        remoteViews?.setImageViewBitmap(imgvIds[count], bitmap)
-                        remoteViews?.setViewVisibility(rlIds[count], View.VISIBLE)
-                        count++
+                        val bitmap = getCachedAppIcon(applicationContext, i.packageName)
+                        if (bitmap != null) {
+                            remoteViews?.setImageViewBitmap(imgvIds[count], bitmap)
+                            remoteViews?.setViewVisibility(rlIds[count], View.VISIBLE)
+                            count++
+                        }
                     } catch (e: Exception) {
                         Log.e("DialogActivity", "Error setting predicted app icon for ${i.packageName}", e)
                     }
