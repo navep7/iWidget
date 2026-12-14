@@ -1000,10 +1000,24 @@ class MainActivity : AppCompatActivity() {
 
       
     private fun setWalls(delay: Long) {
+        if (imgUrls.isEmpty()) {
+            val wallSet = sharedPreferences.getStringSet("walls", null)
+            if (wallSet.isNullOrEmpty()) {
+                makeToast(applicationContext, "Please search or select wallpapers first!")
+                return
+            }
+        }
 
         delayUnit = delay.toString()
+        wallDelay = delay.toInt()
         sharedPreferencesEditor.putString("dU", delayUnit).apply()
         sharedPreferencesEditor.putString("walltype", queryType).apply()
+
+        if (imgUrls.isNotEmpty()) {
+            sharedPreferencesEditor.putStringSet("walls", HashSet(imgUrls))
+            sharedPreferencesEditor.putStringSet("wallDescs", HashSet(imgDescs))
+        }
+        sharedPreferencesEditor.commit()
 
         pD.setTitle("Wallpaper...")
         pD.setMessage("Setting \"${queryType}\" wallpaper...")
@@ -1011,6 +1025,15 @@ class MainActivity : AppCompatActivity() {
 
         startWallWork(delay)
 
+        Thread {
+            SetWallWorker.setWall(true, applicationContext, showProgress = false)
+        }.start()
+
+        fabDay.visibility = View.GONE
+        frameMin.visibility = View.GONE
+        frameHour.visibility = View.GONE
+        frameDay.visibility = View.GONE
+        TxAutoUpdate.visibility = View.GONE
     }
 
     private fun startWallWork(delay: Long) {
@@ -1079,34 +1102,26 @@ class MainActivity : AppCompatActivity() {
             false // Let the event propagate if not a drawable click
         })
 
-        fabMin.setOnClickListener {
+        val setWallMinListener = View.OnClickListener {
             updateInterval = "min"
-            //       // makeToast("Wallpaper updates every 15 Mins!")
-            wallDelay = 15
             setWalls(15)
-            sharedPreferencesEditor.putStringSet("walls", HashSet(imgUrls)).apply()
-            sharedPreferencesEditor.putStringSet("wallDescs", HashSet(imgDescs)).apply()
-
-            //    throw RuntimeException("TestCraash")
         }
+        fabMin.setOnClickListener(setWallMinListener)
+        frameMin.setOnClickListener(setWallMinListener)
 
-        fabHour.setOnClickListener {
+        val setWallHourListener = View.OnClickListener {
             updateInterval = "hour"
-            //       // makeToast("Wallpaper updates every 1 Hour!")
-            wallDelay = 60
             setWalls(60)
-            sharedPreferencesEditor.putStringSet("walls", HashSet(imgUrls)).apply()
-            sharedPreferencesEditor.putStringSet("wallDescs", HashSet(imgDescs)).apply()
         }
+        fabHour.setOnClickListener(setWallHourListener)
+        frameHour.setOnClickListener(setWallHourListener)
 
-        fabDay.setOnClickListener {
+        val setWallDayListener = View.OnClickListener {
             updateInterval = "day"
-            //        // makeToast("Wallpaper updates every 1 Day!")
-            wallDelay = 1440
             setWalls(1440)
-            sharedPreferencesEditor.putStringSet("walls", HashSet(imgUrls)).apply()
-            sharedPreferencesEditor.putStringSet("wallDescs", HashSet(imgDescs)).apply()
         }
+        fabDay.setOnClickListener(setWallDayListener)
+        frameDay.setOnClickListener(setWallDayListener)
 
     }
 

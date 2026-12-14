@@ -78,21 +78,22 @@ class StepsAdapter(
             }
         }
 
-        val km = if (steps != 0) String.format("%.1f", (steps * 74f) / 100000f) else "0"
-        val kCal = (steps * 0.04 * (80 / 70)).toInt()
+        val targetDate = LocalDate.now().plusDays((realPosition - currentDayIndex).toLong())
+        val foodCaloriesForDay = NewAppWidget.getFoodCaloriesForDate(contx, targetDate)
+        val summary = NewAppWidget.calculateCalorieSummary(contx, foodCaloriesForDay, steps)
+
+        val prefs = contx.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
+        val heightCm = prefs.getInt("userHeightCm", 170).toDouble()
+        val km = if (steps != 0) String.format("%.1f", (steps * (heightCm * 0.414f)) / 100000f) else "0"
+        val kCal = summary.stepCalories
+        val deficitText = summary.deficitText
+
         val strDurationWalk = formatDuration(durationMillisWalk)
         val strDurationRun = formatDuration(durationMillisRun)
         val strDurationCycle = formatDuration(durationMillisCycle)
         strDurationTravel = formatDuration(durationMillisTravel)
 
-        val targetDate = LocalDate.now().plusDays((realPosition - currentDayIndex).toLong())
-        val foodCaloriesForDay = NewAppWidget.getFoodCaloriesForDate(contx, targetDate)
         holder.txTitle.text = days[realPosition]
-       // makeToast(contx, "StA ~ " + strT)
-        val calorieBalance = foodCaloriesForDay - kCal
-        val netDeficit = -calorieBalance
-        val weightGrams = (kotlin.math.abs(netDeficit) / 7.7f).toInt()
-        val deficitText = if (netDeficit >= 0) "Deficit: ${netDeficit} kcal (~${weightGrams}g loss)" else "Surplus: ${-netDeficit} kcal (~${weightGrams}g gain)"
 
         if (strT == "walk") {
             holder.txSteps.text = "$steps steps\n~ $km km\n~ $kCal kCal\nWalk: $strDurationWalk\nRun: $strDurationRun\nCycle: $strDurationCycle"

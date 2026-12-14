@@ -831,6 +831,7 @@
         android:gravity="center"
         android:layout_above="@+id/ll_steps_screentime"
         android:layout_below="@+id/rl_clocks"
+        android:layout_marginTop="@dimen/padding_5"
         android:layout_alignParentEnd="true"
         android:orientation="vertical">
 
@@ -867,8 +868,8 @@
 
             <ImageButton
                 android:id="@+id/imgbtn_stock"
-                android:layout_width="@dimen/padding_30"
-                android:layout_height="@dimen/padding_30"
+                android:layout_width="@dimen/padding_25"
+                android:layout_height="@dimen/padding_25"
                 android:layout_gravity="center"
                 android:background="@android:color/transparent"
                 android:scaleType="fitCenter"

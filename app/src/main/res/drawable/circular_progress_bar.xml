@@ -6,7 +6,7 @@
 
     <!--styling the progress bar-->
     <shape
-        android:innerRadiusRatio="2.5"
+        android:innerRadiusRatio="3.0"
         android:shape="ring"
         android:thickness="8dp"
         android:useLevel="true">

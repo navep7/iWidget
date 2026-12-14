@@ -803,7 +803,9 @@ class DialogActivity : AppCompatActivity() {
 
 
                     walkingLayout.findViewById<TextView>(R.id.rl_tx_steps).text = stepsToday.toString()
-                    walkingLayout.findViewById<TextView>(R.id.rl_tx_cals).text = (stepsToday * 0.04 * (80 / 70)).toInt().toString()
+                    val weightKgAct = sharedPreferences.getInt("userWeightKg", 70).toDouble()
+                    val heightCmAct = sharedPreferences.getInt("userHeightCm", 170).toDouble()
+                    walkingLayout.findViewById<TextView>(R.id.rl_tx_cals).text = NewAppWidget.calculateCaloriesFromSteps(stepsToday, weightKgAct, heightCmAct).toInt().toString()
                     speedLayout.findViewById<TextView>(R.id.tx_speed).text = speedInKmph.toString()
                     speedLayout.findViewById<TextView>(R.id.tx_max_speed).text = sharedPreferences.getInt("maxSpeedToday", 0).toString()
                     stillLayout.findViewById<TextView>(R.id.tx_water_count).text = sharedPreferences.getInt("waterCount", 0).toString()
@@ -1966,8 +1968,6 @@ class DialogActivity : AppCompatActivity() {
         val totalCalories = entries.sumOf { it.calories }
         val weightKgInt = prefs.getInt("userWeightKg", 70)
         val heightCmInt = prefs.getInt("userHeightCm", 170)
-        val weightKg = weightKgInt.toDouble()
-        val heightCm = heightCmInt.toDouble()
 
         val ssb = android.text.SpannableStringBuilder()
         val settingsPrompt = "⚙️ Update Weight & Height (${weightKgInt}kg, ${heightCmInt}cm)\n"
@@ -2017,23 +2017,14 @@ class DialogActivity : AppCompatActivity() {
                 }, start, start + headerText.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        val bmr = (10.0 * weightKg) + (6.25 * heightCm) - 78.0
-        val baselineMaintenance = (bmr * 1.2).toInt() // Sedentary maintenance (BMR * 1.2)
+        val summary = NewAppWidget.calculateCalorieSummary(this, totalCalories, stepsToday)
+        val burntCalories = summary.stepCalories
+        val weightChangeKg = java.lang.Math.abs(summary.netDeficit) / 7700.0
 
-        val strideLengthCm = heightCm * 0.414
-        val distanceKm = (stepsToday * strideLengthCm) / 100_000.0
-        val distanceMiles = distanceKm * 0.621371
-        val weightLbs = weightKg * 2.20462
-        val burntCalories = (distanceMiles * weightLbs * 0.57).toInt()
-
-        val totalExpenditure = baselineMaintenance + burntCalories
-        val netDifference = totalCalories - totalExpenditure // Negative = Deficit, Positive = Surplus
-        val weightChangeKg = java.lang.Math.abs(netDifference) / 7700.0
-
-        val weightChangeText = if (netDifference <= 0) {
-            "Deficit: ${java.lang.Math.abs(netDifference)} kcal (-${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Loss)"
+        val weightChangeText = if (summary.netDeficit >= 0) {
+            "Deficit: ${summary.netDeficit} kcal (-${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Loss)"
         } else {
-            "Surplus: +${netDifference} kcal (+${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Gain)"
+            "Surplus: +${-summary.netDeficit} kcal (+${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Gain)"
         }
 
         ssb.append("🔥 Total Consumed: $totalCalories kcal | Burnt: $burntCalories kcal\n")
@@ -2415,6 +2406,8 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private fun showInterstitialAdThen(onAdDismissed: () -> Unit) {
+
+        makeToast(applicationContext, "loading Ad.. pls Wait!")
         val adRequest = AdRequest.Builder().build()
         InterstitialAd.load(
             this,

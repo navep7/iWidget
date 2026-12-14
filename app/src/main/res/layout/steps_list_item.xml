@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="32dp">
+    android:padding="12dp">
 
     <TextView
         android:id="@+id/tx_title"
@@ -25,14 +25,14 @@
         android:id="@+id/progress_container"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintDimensionRatio="1:1"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/tx_title"
         app:layout_constraintVertical_bias="0.5"
-        app:layout_constraintWidth_percent="0.92">
+        app:layout_constraintWidth_percent="0.98">
 
         <ProgressBar
             android:id="@+id/progress_steps"
@@ -48,6 +48,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:gravity="center"
+            android:padding="8dp"
             android:orientation="vertical">
 
             <TextView
@@ -55,8 +56,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:lineSpacingExtra="2dp"
-                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:lineSpacingExtra="1dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 tools:text="5000 steps\n~ 3.5 km\n~ 200 kCal" />
 
@@ -64,10 +65,10 @@
                 android:id="@+id/tx_active_duration"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:visibility="gone"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 tools:text="Active: 01:25:30" />
 
@@ -76,7 +77,7 @@
                 android:visibility="gone"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
                 android:src="@android:drawable/ic_menu_info_details" />

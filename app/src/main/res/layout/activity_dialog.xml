@@ -30,7 +30,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="@android:color/transparent"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
         android:src="@android:drawable/ic_input_add"/>
 
     <ImageButton
@@ -40,7 +42,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="@android:color/transparent"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
         android:src="@android:drawable/ic_popup_sync"/>
 
     <ProgressBar
@@ -77,7 +81,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@android:color/transparent"
-            android:layout_below="@+id/tx_dialog_title"
             android:orientation="horizontal"
             android:gravity="center">
 
@@ -88,6 +91,9 @@
                 android:layout_margin="10dp"
                 android:src="@drawable/bell_hr"
                 android:background="@drawable/rounded_corner_gray"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
                 android:scaleType="fitXY"
                 android:padding="10dp"
                 android:contentDescription="Reminders" />
@@ -99,6 +105,9 @@
                 android:layout_margin="10dp"
                 android:src="@drawable/torch_off"
                 android:background="@drawable/rounded_corner_gray"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
                 android:scaleType="fitXY"
                 android:padding="10dp"
                 android:contentDescription="Torch" />
@@ -110,6 +119,9 @@
                 android:layout_margin="10dp"
                 android:src="@drawable/wifi_off"
                 android:background="@drawable/rounded_corner_gray"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
                 android:scaleType="fitXY"
                 android:padding="10dp"
                 android:contentDescription="Wifi" />
@@ -121,6 +133,9 @@
                 android:layout_margin="10dp"
                 android:src="@drawable/blue_off"
                 android:background="@drawable/rounded_corner_gray"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
                 android:scaleType="fitXY"
                 android:padding="10dp"
                 android:contentDescription="Bluetooth" />
@@ -132,6 +147,9 @@
                 android:layout_margin="10dp"
                 android:src="@drawable/ai"
                 android:background="@drawable/rounded_corner_gray"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
                 android:scaleType="fitXY"
                 android:padding="10dp"
                 android:contentDescription="AI" />
@@ -143,7 +161,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@android:color/transparent"
-        android:layout_below="@+id/tx_dialog_title"
         android:orientation="horizontal"
         android:gravity="center">
 
@@ -154,6 +171,9 @@
             android:layout_margin="10dp"
             android:src="@android:drawable/ic_menu_camera"
             android:background="@drawable/rounded_corner_gray"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
             android:scaleType="fitXY"
             android:padding="10dp"
             android:contentDescription="AR Measurement" />
@@ -169,6 +189,9 @@
                 android:layout_height="50dp"
                 android:src="@drawable/ic_food_calories"
                 android:background="@drawable/rounded_corner_gray"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
                 android:scaleType="fitXY"
                 android:padding="18dp"
                 android:contentDescription="Measure Calories" />
@@ -179,6 +202,7 @@
                 android:layout_height="22dp"
                 android:layout_gravity="top|end"
                 android:background="@drawable/rounded_timer_bg"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:text="🕒"
                 android:textColor="@android:color/white"
@@ -197,6 +221,9 @@
             android:layout_margin="10dp"
             android:src="@drawable/ic_mic"
             android:background="@drawable/rounded_corner_gray"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
             android:scaleType="fitXY"
             android:padding="10dp"
             android:contentDescription="Record Audio" />
@@ -207,6 +234,9 @@
             android:layout_height="50dp"
             android:layout_margin="10dp"
             android:background="@drawable/rounded_corner_gray"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
             android:scaleType="fitXY"
             android:padding="10dp"
             android:contentDescription="Slot 4" />
@@ -217,6 +247,9 @@
             android:layout_height="50dp"
             android:layout_margin="10dp"
             android:background="@drawable/rounded_corner_gray"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
             android:scaleType="fitXY"
             android:padding="10dp"
             android:contentDescription="Slot 5" />
@@ -231,6 +264,9 @@
         android:layout_height="wrap_content"
         android:visibility="gone"
         android:background="?attr/selectableItemBackgroundBorderless"
+        android:foreground="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
         android:layout_centerInParent="true"
         android:adjustViewBounds="true"
         android:scaleType="fitCenter" />
@@ -251,7 +287,9 @@
         android:layout_width="32dp"
         android:layout_height="32dp"
         android:scaleType="fitCenter"
-        android:background="@android:color/transparent"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
         android:layout_alignTop="@+id/tx_dialog_title"
         android:layout_alignBottom="@+id/tx_dialog_title"
         android:layout_alignParentStart="true"
@@ -264,7 +302,9 @@
         android:layout_width="32dp"
         android:layout_height="32dp"
         android:scaleType="fitCenter"
-        android:background="@android:color/transparent"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
         android:layout_alignTop="@+id/tx_dialog_title"
         android:layout_alignBottom="@+id/tx_dialog_title"
         android:layout_alignParentEnd="true"
@@ -297,6 +337,9 @@
             android:text="Ok"
             style="?attr/materialButtonOutlinedStyle"
             android:background="?attr/selectableItemBackgroundBorderless"
+            android:foreground="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"/>
@@ -307,6 +350,8 @@
             android:layout_height="48dp"
             android:contentDescription="Share"
             android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
             android:src="@android:drawable/ic_menu_share" />
 
         <Button
@@ -314,6 +359,9 @@
             style="?attr/materialButtonOutlinedStyle"
             android:text="Cancel"
             android:background="?attr/selectableItemBackgroundBorderless"
+            android:foreground="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"/>

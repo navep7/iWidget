@@ -311,9 +311,11 @@ class StepsService : Service() {
                                     (Integer.parseInt(stepsToday.toString()) * 74f) / 100000f
                                 )
                             )
+                            val weightKg = sharedPreferences.getInt("userWeightKg", 70).toDouble()
+                            val heightCm = sharedPreferences.getInt("userHeightCm", 170).toDouble()
                             remoteViews?.setTextViewText(
                                 R.id.rl_tx_cals,
-                                (stepsToday * 0.04 * (80 / 70)).toInt().toString()
+                                NewAppWidget.calculateCaloriesFromSteps(stepsToday, weightKg, heightCm).toInt().toString()
                             )
                         }
                         sharedPreferencesEditor.putInt(LocalDate.now().dayOfWeek.name, stepsToday)

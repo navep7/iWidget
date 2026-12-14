@@ -202,6 +202,11 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
         @SuppressLint("SetTextI18n")
         fun setWall(b: Boolean, wallWorkerContext: Context, showProgress: Boolean = false) {
 
+            if (!isSharedPreferencesInitialized()) {
+                sharedPreferences = wallWorkerContext.getSharedPreferences("UserPreferences", MODE_PRIVATE)
+                sharedPreferencesEditor = sharedPreferences.edit()
+            }
+
             if (showProgress) {
                 NewAppWidget.ensureCompanionInitialized(wallWorkerContext)
                 remoteViews?.setViewVisibility(R.id.imgbtn_set, View.INVISIBLE)
@@ -248,7 +253,8 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                     if (randomWallIndex < wallDescs.size) {
                         wallDesc = wallDescs.get(randomWallIndex)
                     }
-                    val wallUrl = urls[randomWallIndex].substring(4)
+                    val rawUrl = urls[randomWallIndex]
+                    val wallUrl = if (rawUrl.contains(" + ")) rawUrl.substringAfter(" + ").trim() else rawUrl.trim()
                     Log.d("settingWD", wallUrl)
 
                     val tempFile = File(wallWorkerContext.cacheDir, "temp_wall")
@@ -305,16 +311,21 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                             // Both are live and Live Wallpaper Service is active!
                             WallService.notifyWallpaperUpdated()
                         } else {
-                            // Home Screen handling
-                            if (homeMode == "static") {
+                            // Home Screen handling: set static wallpaper if homeMode is static OR if Live Wallpaper service is not set as system live wallpaper
+                            if (homeMode == "static" || !isLiveActive) {
                                 try {
                                     wm.setBitmap(scaledBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
                                 } catch (e: Exception) {
-                                    Log.e(TAG, "Error setting home screen static wallpaper", e)
+                                    Log.e(TAG, "Error setting home screen static wallpaper with FLAG_SYSTEM, trying fallback", e)
+                                    try {
+                                        wm.setBitmap(scaledBitmap)
+                                    } catch (e2: Exception) {
+                                        Log.e(TAG, "Error setting home screen static wallpaper fallback", e2)
+                                    }
                                 }
                             }
-                            // Lock Screen handling (only set static lock screen bitmap if lockMode is static; live lock screen is handled by WallService)
-                            if (lockMode == "static") {
+                            // Lock Screen handling (only set static lock screen bitmap if lockMode is static or live is not active)
+                            if (lockMode == "static" || !isLiveActive) {
                                 try {
                                     val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
                                     wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
@@ -444,6 +455,15 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
             } catch (e: Exception) {
                 Log.d(TAG, "setWallEx2 - $e")
             } finally {
+                try {
+                    Handler(Looper.getMainLooper()).post {
+                        try {
+                            if (pD.isShowing) {
+                                pD.dismiss()
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                } catch (_: Throwable) {}
                 try {
                     if (showProgress) {
                         NewAppWidget.ensureCompanionInitialized(wallWorkerContext)

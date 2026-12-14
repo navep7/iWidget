@@ -132,6 +132,14 @@ import com.belaku.getPredictedAppsForCurrentTimeWindow
 import com.belaku.homey.MainActivity.Companion.predictedApps
 import com.belaku.homey.StepsService.Companion.ismLatLngInitialized
 
+data class CalorieSummary(
+    val foodCalories: Int,
+    val stepCalories: Int,
+    val baselineMaintenance: Int,
+    val totalExpenditure: Int,
+    val netDeficit: Int,
+    val deficitText: String
+)
 
 class NewAppWidget : AppWidgetProvider() {
 
@@ -266,27 +274,6 @@ class NewAppWidget : AppWidgetProvider() {
         if (ContextCompat.checkSelfPermission(widgetContext, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) {
             ActivityTransitionReceiver.requestUpdates(widgetContext)
         }
-    }
-
-    fun calculateCaloriesFromSteps(steps: Int, weightKg: Double, heightCm: Double): Double {
-        if (steps <= 0 || weightKg <= 0.0 || heightCm <= 0.0) return 0.0
-
-        // 1. Estimate stride length (average multiplier is 0.414 for men, 0.413 for women)
-        val strideLengthCm = heightCm * 0.414
-
-        // 2. Convert total steps to total distance in kilometers
-        val distanceKm = (steps * strideLengthCm) / 100_000.0
-
-        // 3. Convert kilometers to miles (Standard MET formulas use miles)
-        val distanceMiles = distanceKm * 0.621371
-
-        // 4. Convert weight to pounds
-        val weightLbs = weightKg * 2.20462
-
-        // 5. Apply the standard walking metabolic constant (approx. 0.57 calories per pound per mile)
-        val caloriesPerMilePerLb = 0.57
-
-        return distanceMiles * weightLbs * caloriesPerMilePerLb
     }
 
     @RequiresPermission(Manifest.permission.ACTIVITY_RECOGNITION)
@@ -2777,6 +2764,54 @@ class NewAppWidget : AppWidgetProvider() {
         var tW: String = "..."
         lateinit var appWidM: AppWidgetManager
         lateinit var mAppWidgetIds: IntArray
+
+        fun calculateCaloriesFromSteps(steps: Int, weightKg: Double, heightCm: Double): Double {
+            if (steps <= 0 || weightKg <= 0.0 || heightCm <= 0.0) return 0.0
+
+            val strideLengthCm = heightCm * 0.414
+            val distanceKm = (steps * strideLengthCm) / 100_000.0
+            val distanceMiles = distanceKm * 0.621371
+            val weightLbs = weightKg * 2.20462
+            val caloriesPerMilePerLb = 0.57
+
+            return distanceMiles * weightLbs * caloriesPerMilePerLb
+        }
+
+        fun calculateBmr(weightKg: Double, heightCm: Double): Double {
+            return (10.0 * weightKg) + (6.25 * heightCm) - 78.0
+        }
+
+        fun calculateBaselineMaintenance(weightKg: Double, heightCm: Double): Int {
+            val bmr = calculateBmr(weightKg, heightCm)
+            return (bmr * 1.2).toInt()
+        }
+
+        fun calculateCalorieSummary(context: Context, foodCalories: Int, steps: Int): CalorieSummary {
+            val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
+            val weightKg = prefs.getInt("userWeightKg", 70).toDouble()
+            val heightCm = prefs.getInt("userHeightCm", 170).toDouble()
+
+            val baselineMaintenance = calculateBaselineMaintenance(weightKg, heightCm)
+            val stepCalories = calculateCaloriesFromSteps(steps, weightKg, heightCm).toInt()
+            val totalExpenditure = baselineMaintenance + stepCalories
+            val netDeficit = totalExpenditure - foodCalories
+
+            val weightGrams = (kotlin.math.abs(netDeficit) / 7.7f).toInt()
+            val deficitText = if (netDeficit >= 0) {
+                "Deficit: ${netDeficit} kcal (~${weightGrams}g loss)"
+            } else {
+                "Surplus: ${-netDeficit} kcal (~${weightGrams}g gain)"
+            }
+
+            return CalorieSummary(
+                foodCalories = foodCalories,
+                stepCalories = stepCalories,
+                baselineMaintenance = baselineMaintenance,
+                totalExpenditure = totalExpenditure,
+                netDeficit = netDeficit,
+                deficitText = deficitText
+            )
+        }
 
         fun getFoodCaloriesForDate(context: Context, date: LocalDate): Int {
             val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
