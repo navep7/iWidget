@@ -9,6 +9,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -1665,26 +1666,6 @@ class NewAppWidget : AppWidgetProvider() {
     @SuppressLint("ResourceAsColor")
     private fun wallColors() {
         try {
-            val wallpaperManager = WallpaperManager.getInstance(widgetContext)
-            val wallpaperColors = wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-
-            if (wallpaperColors != null) {
-                Log.d("wallColors", "notNULL")
-                primaryColor = wallpaperColors.primaryColor.toArgb()
-                secondaryColor = wallpaperColors.secondaryColor?.toArgb() ?: Color.GREEN
-                tertianaryColor = wallpaperColors.tertiaryColor?.toArgb() ?: Color.BLUE
-
-                wallpColors.clear()
-                wallpColors.add(primaryColor)
-                wallpColors.add(secondaryColor)
-                wallpColors.add(tertianaryColor)
-
-                applyAdaptivePanelBackgrounds(ColorUtil().isColorDark(primaryColor))
-            } else {
-                Log.d("wallColors", "NULL wallpaper colors, using defaults")
-                applyAdaptivePanelBackgrounds(true)
-            }
-
             val metrics = widgetContext.resources.displayMetrics
             if (screenWidth == 0 || screenHeight == 0) {
                 screenWidth = metrics.widthPixels
@@ -1705,29 +1686,80 @@ class NewAppWidget : AppWidgetProvider() {
             val widgetImgWidth = Math.round(screenWidth * widgetImageScale).coerceAtLeast(1)
             val widgetImgHeight = Math.round(screenHeight * widgetImageScale).coerceAtLeast(1)
 
+            val currentWallBitmap = if (isWallBitmapInitialized(widgetContext)) {
+                wallBitmap
+            } else {
+                SetWallWorker.loadWallBitmap(widgetContext)
+            }
+
+            val wallpaperManager = WallpaperManager.getInstance(widgetContext)
+            var wallpaperColors: WallpaperColors? = null
+            try {
+                wallpaperColors = wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+            } catch (e: Exception) {
+                Log.e("wallColors", "getWallpaperColors failed", e)
+            }
+
+            if (wallpaperColors == null && currentWallBitmap != null && !currentWallBitmap.isRecycled) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        wallpaperColors = WallpaperColors.fromBitmap(currentWallBitmap)
+                    } catch (e: Exception) {
+                        Log.e("wallColors", "WallpaperColors.fromBitmap failed", e)
+                    }
+                }
+            }
+
+            if (wallpaperColors != null) {
+                Log.d("wallColors", "Wallpaper colors extracted")
+                primaryColor = wallpaperColors.primaryColor.toArgb()
+                secondaryColor = wallpaperColors.secondaryColor?.toArgb()
+                    ?: ColorUtil().lightenColor(primaryColor, 0.2f)
+                tertianaryColor = wallpaperColors.tertiaryColor?.toArgb()
+                    ?: ColorUtil().darkenColor(primaryColor, 0.2f)
+
+                wallpColors.clear()
+                wallpColors.add(primaryColor)
+                wallpColors.add(secondaryColor)
+                wallpColors.add(tertianaryColor)
+
+                applyAdaptivePanelBackgrounds(ColorUtil().isColorDark(primaryColor))
+            } else if (currentWallBitmap != null && !currentWallBitmap.isRecycled) {
+                Log.d("wallColors", "Sampling dominant color from bitmap")
+                primaryColor = sampleDominantColor(currentWallBitmap)
+                secondaryColor = ColorUtil().lightenColor(primaryColor, 0.2f)
+                tertianaryColor = ColorUtil().darkenColor(primaryColor, 0.2f)
+
+                wallpColors.clear()
+                wallpColors.add(primaryColor)
+                wallpColors.add(secondaryColor)
+                wallpColors.add(tertianaryColor)
+
+                applyAdaptivePanelBackgrounds(ColorUtil().isColorDark(primaryColor))
+            } else {
+                Log.d("wallColors", "NULL wallpaper colors, using defaults")
+                applyAdaptivePanelBackgrounds(true)
+            }
+
             remoteViews?.setImageViewBitmap(
                 R.id.imgv_player,
                 createGradientBitmap(2 * widgetImgWidth, 80, primaryColor, tertianaryColor)
             )
 
-            val currentWallBitmap = if (isWallBitmapInitialized(widgetContext)) {
-                wallBitmap
-            } else {
-                SetWallWorker.loadWallBitmap(widgetContext)
-            } ?: Bitmap.createBitmap(widgetImgWidth, widgetImgHeight, Bitmap.Config.ARGB_8888).apply {
+            val wallBitmapToDraw = currentWallBitmap ?: Bitmap.createBitmap(widgetImgWidth, widgetImgHeight, Bitmap.Config.ARGB_8888).apply {
                 eraseColor(Color.DKGRAY)
             }
 
-            if (!currentWallBitmap.isRecycled) {
+            if (!wallBitmapToDraw.isRecycled) {
                 val cacheHit = cachedWidgetBackgroundBitmap != null &&
-                        lastWallColorsSourceBitmap === currentWallBitmap &&
-                        !currentWallBitmap.isRecycled
+                        lastWallColorsSourceBitmap === wallBitmapToDraw &&
+                        !wallBitmapToDraw.isRecycled
 
                 if (cacheHit) {
                     remoteViews?.setImageViewBitmap(R.id.imgv_widget_layout, cachedWidgetBackgroundBitmap)
                 } else {
                     scaledBitmap = Bitmap.createScaledBitmap(
-                        currentWallBitmap,
+                        wallBitmapToDraw,
                         widgetImgWidth,
                         widgetImgHeight,
                         true
@@ -1752,7 +1784,7 @@ class NewAppWidget : AppWidgetProvider() {
 
                             val previousCached = cachedWidgetBackgroundBitmap
                             cachedWidgetBackgroundBitmap = finalBitmap
-                            lastWallColorsSourceBitmap = currentWallBitmap
+                            lastWallColorsSourceBitmap = wallBitmapToDraw
                             if (previousCached != null && previousCached != finalBitmap && !previousCached.isRecycled) {
                                 previousCached.recycle()
                             }
@@ -1761,8 +1793,8 @@ class NewAppWidget : AppWidgetProvider() {
                         }
                     }
 
-                    if (!currentWallBitmap.isRecycled) {
-                        blurWallBitmap = blur(widgetContext, currentWallBitmap)
+                    if (!wallBitmapToDraw.isRecycled) {
+                        blurWallBitmap = blur(widgetContext, wallBitmapToDraw)
                     }
                 }
             }
@@ -2811,6 +2843,29 @@ class NewAppWidget : AppWidgetProvider() {
                 netDeficit = netDeficit,
                 deficitText = deficitText
             )
+        }
+
+        fun sampleDominantColor(bitmap: Bitmap): Int {
+            if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+                return Color.parseColor("#FF01579B")
+            }
+            var redSum = 0L
+            var greenSum = 0L
+            var blueSum = 0L
+            var count = 0
+            val stepX = (bitmap.width / 16).coerceAtLeast(1)
+            val stepY = (bitmap.height / 16).coerceAtLeast(1)
+            for (x in 0 until bitmap.width step stepX) {
+                for (y in 0 until bitmap.height step stepY) {
+                    val pixel = bitmap.getPixel(x, y)
+                    redSum += Color.red(pixel)
+                    greenSum += Color.green(pixel)
+                    blueSum += Color.blue(pixel)
+                    count++
+                }
+            }
+            if (count == 0) return Color.parseColor("#FF01579B")
+            return Color.rgb((redSum / count).toInt(), (greenSum / count).toInt(), (blueSum / count).toInt())
         }
 
         fun getFoodCaloriesForDate(context: Context, date: LocalDate): Int {

@@ -1,5 +1,6 @@
 package com.belaku.homey
 
+import android.app.WallpaperColors
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -7,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -89,9 +91,30 @@ class WallService : WallpaperService() {
                     mHandler.removeCallbacks(mDrawTask)
                     mHandler.post(mDrawTask)
                 }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        notifyColorsChanged()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error notifying colors changed", e)
+                    }
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Error reloading wallpaper in engine", e)
             }
+        }
+
+        override fun onComputeColors(): WallpaperColors? {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val bmp = normalBitmap ?: diffuseBitmap
+                if (bmp != null && !bmp.isRecycled) {
+                    try {
+                        return WallpaperColors.fromBitmap(bmp)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error in onComputeColors", e)
+                    }
+                }
+            }
+            return super.onComputeColors()
         }
 
         override fun onTouchEvent(event: MotionEvent?) {
