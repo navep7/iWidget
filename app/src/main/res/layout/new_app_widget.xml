@@ -3,8 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/rl_widget_layout"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
     android:layout_gravity="center"
     android:clipChildren="false"
     android:clipToPadding="false"
@@ -611,7 +611,7 @@
 
     <RelativeLayout
         android:id="@+id/rl_apps"
-        android:layout_width="@dimen/padding_80"
+        android:layout_width="@dimen/padding_75"
         android:layout_height="match_parent"
         android:paddingStart="@dimen/padding_5"
         android:layout_above="@+id/ll_steps_screentime"
@@ -824,7 +824,7 @@
 
     <LinearLayout
         android:id="@+id/ll_right"
-        android:layout_width="@dimen/padding_75"
+        android:layout_width="@dimen/padding_65"
         android:layout_height="match_parent"
         android:weightSum="5"
         android:foregroundGravity="center"
@@ -929,7 +929,6 @@
             android:adjustViewBounds="true"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-
             android:padding="@dimen/padding_5"
             android:layout_alignParentTop="true">
 
@@ -988,475 +987,40 @@
                 android:tint="@color/white"
                 tools:ignore="UseAppTint" />
 
-            <ImageButton
-                android:id="@+id/imgbtn_close_activities"
-                android:src="@android:drawable/ic_notification_clear_all"
-                android:background="@android:color/transparent"
-                android:layout_alignParentRight="true"
-                android:visibility="invisible"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:tint="@android:color/holo_red_dark"
-                tools:ignore="UseAppTint" />
 
-            <LinearLayout
-                android:id="@+id/ll_activity_states"
+            <FrameLayout
+                android:id="@+id/frame_activity_states"
+
+                android:background="@android:color/transparent"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="horizontal">
+                >
 
-                <RelativeLayout
-                    android:id="@+id/rl_still"
-                    android:visibility="gone"
-                    android:gravity="center"
-                    android:layout_gravity="center"
-                    android:padding="@dimen/padding_10"
-                    android:background="@drawable/gradient_glass"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
-                    <Chronometer
-                        android:id="@+id/still_chronometer"
-                        android:layout_width="@dimen/padding_75"
-                        android:layout_height="@dimen/padding_75"
-                        android:layout_centerHorizontal="true"
-                        android:layout_below="@+id/rl_water_reminder"
-                        android:gravity="center"
-                        android:background="@drawable/speed_sign_bg"
-                        android:maxLines="1"
-                        android:ellipsize="end"
-                        android:textSize="@dimen/text_size_21"
-                        android:textColor="@android:color/holo_red_dark"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tx_still_day_duration"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_below="@+id/still_chronometer"
-                        android:layout_centerHorizontal="true"
-                        android:layout_marginTop="@dimen/padding_5"
-                        android:text="Still Today: 00:00"
-                        android:textColor="@android:color/white"
-                        android:textSize="@dimen/text_size_11"
-                        android:textStyle="bold"
-                        tools:ignore="HardcodedText" />
-
-
-                    <TextView
-                        android:id="@+id/rl_tx_still_"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_alignParentTop="true"
-                        android:layout_centerHorizontal="true"
-                        android:textColor="@android:color/white"
-                        android:textStyle="bold"
-                        android:textSize="@dimen/text_size_25"
-                        android:text="STILL"/>
-
-                    <RelativeLayout
-                        android:id="@+id/rl_water_reminder"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_below="@+id/rl_tx_still_"
-                        android:layout_centerHorizontal="true">
-
-                        <ImageView
-                            android:id="@+id/imgv_water_glass"
-                            android:layout_width="@dimen/padding_35"
-                            android:layout_height="@dimen/padding_35"
-                            android:src="@drawable/water_reminder"
-                            android:scaleType="fitCenter"
-                            app:tint="@color/white" />
-
-                        <TextView
-                            android:id="@+id/tx_water_count"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="@dimen/padding_20"
-                            android:minHeight="@dimen/padding_20"
-                            android:paddingStart="@dimen/padding_4"
-                            android:paddingEnd="@dimen/padding_4"
-                            android:layout_alignTop="@id/imgv_water_glass"
-                            android:layout_alignEnd="@id/imgv_water_glass"
-                            android:layout_marginTop="@dimen/margin_minus_5"
-                            android:layout_marginEnd="@dimen/margin_minus_5"
-                            android:background="@drawable/circular_red"
-                            android:gravity="center"
-                            android:text="0"
-                            android:textColor="@android:color/white"
-                            android:textSize="@dimen/text_size_10"
-                            android:textStyle="bold" />
-                    </RelativeLayout>
-
-
-                </RelativeLayout>
-
-                <RelativeLayout
-                    android:id="@+id/rl_active"
-                    android:visibility="gone"
-                    android:padding="@dimen/padding_5"
-                    android:gravity="center"
-                    android:layout_gravity="center"
-                    android:background="@drawable/gradient_glass"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
-                    <ImageButton
-                        android:id="@+id/imgbtn_info_steps"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@android:color/transparent"
-                        android:src="@android:drawable/ic_menu_info_details"
-                        android:layout_alignParentStart="true"
-                        android:layout_alignParentTop="true"/>
-
-                    <TextView
-                        android:id="@+id/tx_active_duration"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_alignParentBottom="true"
-                        android:layout_marginTop="@dimen/padding_5"
-                        android:layout_centerHorizontal="true"
-                        android:text="Active: $durationStr"
-                        android:textColor="@android:color/white"
-                        android:textStyle="bold"
-                        tools:ignore="HardcodedText" />
-
-                    <LinearLayout
-                        android:id="@+id/ll_chronometers"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_below="@+id/ll_kcals"
-                        android:layout_above="@+id/tx_active_duration"
-                        android:layout_marginTop="@dimen/padding_5"
-                        android:orientation="horizontal"
-                        android:gravity="center"
-                        android:weightSum="3">
-
-                        <!-- Walking -->
-                        <LinearLayout
-                            android:id="@+id/ll_walk_container"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:gravity="center">
-
-                            <TextView
-                                android:id="@+id/tx_label_walk"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="WALK"
-                                android:textColor="@android:color/white"
-                                android:textSize="@dimen/text_size_10"
-                                android:textStyle="bold"
-                                tools:ignore="HardcodedText" />
-
-                            <Chronometer
-                                android:id="@+id/walk_chronometer"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:background="@drawable/speed_sign_bg"
-                                android:padding="@dimen/padding_4"
-                                android:textSize="@dimen/text_size_14"
-                                android:textColor="@android:color/holo_red_dark"
-                                android:textStyle="bold"
-                                android:visibility="gone" />
-
-                            <TextView
-                                android:id="@+id/tx_walk_static"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:background="@drawable/speed_sign_bg"
-                                android:padding="@dimen/padding_4"
-                                android:textSize="@dimen/text_size_14"
-                                android:textColor="@android:color/holo_red_dark"
-                                android:textStyle="bold"
-                                android:text="00m 00s"
-                                tools:ignore="HardcodedText" />
-                        </LinearLayout>
-
-                        <!-- Running -->
-                        <LinearLayout
-                            android:id="@+id/ll_run_container"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:gravity="center">
-
-                            <TextView
-                                android:id="@+id/tx_label_run"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="RUN"
-                                android:textColor="@android:color/white"
-                                android:textSize="@dimen/text_size_10"
-                                android:textStyle="bold"
-                                tools:ignore="HardcodedText" />
-
-                            <Chronometer
-                                android:id="@+id/run_chronometer"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:background="@drawable/speed_sign_bg"
-                                android:padding="@dimen/padding_4"
-                                android:textSize="@dimen/text_size_14"
-                                android:textColor="@android:color/holo_red_dark"
-                                android:textStyle="bold"
-                                android:visibility="gone" />
-
-                            <TextView
-                                android:id="@+id/tx_run_static"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:background="@drawable/speed_sign_bg"
-                                android:padding="@dimen/padding_4"
-                                android:textSize="@dimen/text_size_14"
-                                android:textColor="@android:color/holo_red_dark"
-                                android:textStyle="bold"
-                                android:text="00m 00s"
-                                tools:ignore="HardcodedText" />
-                        </LinearLayout>
-
-                        <!-- Cycling -->
-                        <LinearLayout
-                            android:id="@+id/ll_cycle_container"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:gravity="center">
-
-                            <TextView
-                                android:id="@+id/tx_label_cycle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="CYCLE"
-                                android:textColor="@android:color/white"
-                                android:textSize="@dimen/text_size_10"
-                                android:textStyle="bold"
-                                tools:ignore="HardcodedText" />
-
-                            <Chronometer
-                                android:id="@+id/cycle_chronometer"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:background="@drawable/speed_sign_bg"
-                                android:padding="@dimen/padding_4"
-                                android:textSize="@dimen/text_size_14"
-                                android:textColor="@android:color/holo_red_dark"
-                                android:textStyle="bold"
-                                android:visibility="gone" />
-
-                            <TextView
-                                android:id="@+id/tx_cycle_static"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:background="@drawable/speed_sign_bg"
-                                android:padding="@dimen/padding_4"
-                                android:textSize="@dimen/text_size_14"
-                                android:textColor="@android:color/holo_red_dark"
-                                android:textStyle="bold"
-                                android:text="00m 00s"
-                                tools:ignore="HardcodedText" />
-                        </LinearLayout>
-
-                    </LinearLayout>
-
-
-                    <TextView
-                        android:id="@+id/rl_tx_walking_"
-                        android:layout_alignParentTop="true"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_centerHorizontal="true"
-                        android:textColor="@android:color/white"
-                        android:textStyle="bold"
-                        android:textSize="@dimen/text_size_25"
-                        android:text="ACTIVE"/>
-
-                    <LinearLayout
-                        android:id="@+id/ll_steps"
-                        android:gravity="center"
-                        android:layout_below="@+id/rl_tx_walking_"
-                        android:layout_centerHorizontal="true"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content">
-
-                        <TextView
-                            android:id="@+id/rl_tx_steps"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@android:color/white"
-                            android:textStyle="bold"
-                            android:textSize="@dimen/text_size_20"
-                            android:text="0"/>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@android:color/holo_red_dark"
-                            android:textStyle="italic"
-                            android:textSize="@dimen/text_size_15"
-                            android:text=" steps"/>
-
-                        <TextView
-                            android:id="@+id/rl_tx_steps_in_km"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@android:color/white"
-                            android:textStyle="bold"
-                            android:textSize="@dimen/text_size_20"
-                            android:text="X.x"/>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@android:color/holo_red_dark"
-                            android:textStyle="italic"
-                            android:textSize="@dimen/text_size_15"
-                            android:text=" km"/>
-
-                    </LinearLayout>
-
-
-                    <LinearLayout
-                        android:id="@+id/ll_kcals"
-                        android:layout_below="@+id/ll_steps"
-                        android:layout_centerHorizontal="true"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content">
-
-                        <TextView
-                            android:id="@+id/rl_tx_cals"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@android:color/white"
-                            android:textStyle="bold"
-                            android:textSize="@dimen/text_size_20"
-                            android:text="52.07"/>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@android:color/holo_red_light"
-                            android:textStyle="italic|bold"
-                            android:textSize="@dimen/text_size_15"
-                            android:text=" kcal"/>
-
-                    </LinearLayout>
-
-                </RelativeLayout>
-
-                <RelativeLayout
-                    android:id="@+id/rl_speed"
-                    android:visibility="gone"
+                <StackView
+                    android:id="@+id/stack_view_activitystates"
+                    android:padding="0dp"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="@drawable/gradient_glass"
-                    android:gravity="center"
-                    android:layout_gravity="center">
+                    android:loopViews="true" />
 
-                    <TextView
-                        android:id="@+id/tx_sp_"
-                        android:layout_alignParentTop="true"
-                        android:layout_centerHorizontal="true"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textColor="@android:color/white"
-                        android:textSize="@dimen/text_size_25"
-                        android:textStyle="bold"
-                        android:text="SPEED "/>
+                <TextView
+                    android:id="@+id/empty_view"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
 
-                    <TextView
-                        android:id="@+id/tx_kmp_"
-                        android:layout_centerHorizontal="true"
-                        android:layout_below="@+id/tx_sp_"
-                        android:textStyle="bold"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textColor="@android:color/holo_red_light"
-                        android:textSize="@dimen/padding_15"
-                        android:text="km/h"/>
+            </FrameLayout>
 
-
-                        <TextView
-                            android:id="@+id/tx_max_speed"
-                            android:text="Max"
-                            android:layout_width="@dimen/padding_55"
-                            android:layout_height="@dimen/padding_55"
-                            android:layout_alignBottom="@+id/tx_speed"
-                            android:layout_toStartOf="@+id/tx_speed"
-                            android:background="@drawable/speed_sign_bg"
-                            android:gravity="center"
-                            android:textColor="@android:color/holo_red_light"
-                            android:textSize="@dimen/padding_15"
-                            android:textStyle="bold" />
-
-                    <ImageButton
-                        android:id="@+id/imgbtn_info_speed"
-                        android:layout_width="@dimen/padding_75"
-                        android:layout_height="@dimen/padding_75"
-                        android:background="@android:color/transparent"
-                        android:src="@android:drawable/ic_menu_info_details"
-                        android:layout_toEndOf="@+id/tx_speed"
-                        android:layout_alignBottom="@+id/tx_speed" />
-
-                    <TextView
-                        android:id="@+id/tx_active_speed_duration"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_below="@+id/imgbtn_info_speed"
-                        android:layout_centerHorizontal="true"
-                        android:text="Active: $durationStr"
-                        android:textColor="@android:color/white"
-                        android:textStyle="bold"
-                        tools:ignore="HardcodedText" />
-
-
-
-
-
-                    <Chronometer
-                            android:id="@+id/speed_chronometer"
-                            android:layout_width="@dimen/padding_55"
-                            android:layout_height="@dimen/padding_55"
-                            android:layout_alignBottom="@+id/tx_speed"
-                            android:layout_toEndOf="@+id/tx_speed"
-                            android:gravity="center"
-                            android:background="@drawable/speed_sign_bg"
-                            android:textSize="@dimen/text_size_10"
-                            android:textColor="@android:color/holo_red_dark"
-                            android:textStyle="bold" />
-
-
-
-                    <TextView
-                            android:id="@+id/tx_speed"
-                            android:layout_centerHorizontal="true"
-                            android:layout_below="@+id/tx_kmp_"
-                            android:layout_width="@dimen/padding_75"
-                            android:layout_height="@dimen/padding_75"
-                            android:layout_gravity="center"
-                            android:background="@drawable/speed_sign_bg"
-                            android:gravity="center"
-                            android:text="⚡"
-                            android:textColor="@android:color/holo_red_light"
-                            android:textSize="@dimen/text_size_35"
-                            android:textStyle="bold" />
-
-
-                </RelativeLayout>
-
-            </LinearLayout>
+            <ImageButton
+                android:id="@+id/imgbtn_close_activities"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentTop="true"
+                android:layout_alignParentEnd="true"
+                android:elevation="10dp"
+                android:background="@android:color/transparent"
+                android:src="@android:drawable/ic_notification_clear_all"
+                android:tint="@android:color/holo_red_dark" />
 
 
 
@@ -1596,29 +1160,6 @@
                 android:src="@drawable/dial"
                 tools:ignore="UseAppTint" />
 
-            <ImageButton
-                android:id="@+id/btn_ui_prev"
-                android:visibility="gone"
-                android:layout_below="@+id/imgbtn_close_activities"
-                android:layout_marginTop="@dimen/fab_margin"
-                android:layout_width="@dimen/padding_25"
-                android:layout_height="@dimen/padding_50"
-                android:layout_alignParentStart="true"
-                android:background="#20000000"
-                android:src="@drawable/ic_chevron_left"
-                android:contentDescription="Previous"/>
-
-            <ImageButton
-                android:id="@+id/btn_ui_next"
-                android:visibility="gone"
-                android:layout_below="@+id/imgbtn_close_activities"
-                android:layout_marginTop="@dimen/fab_margin"
-                android:layout_width="@dimen/padding_25"
-                android:layout_height="@dimen/padding_50"
-                android:layout_alignParentEnd="true"
-                android:background="#20000000"
-                android:src="@drawable/ic_chevron_right"
-                android:contentDescription="Previous"/>
 
             <RelativeLayout
                 android:id="@+id/rl_wallpaper_config"

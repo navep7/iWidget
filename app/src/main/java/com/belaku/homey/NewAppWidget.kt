@@ -337,6 +337,8 @@ class NewAppWidget : AppWidgetProvider() {
 
             mAppWidgetIds = appWidgetIds
             for (appWidgetId in appWidgetIds) {
+
+
                 appWidM.updateAppWidget(appWidgetId, remoteViews)
             }
         } catch (e: Exception) {
@@ -396,10 +398,6 @@ class NewAppWidget : AppWidgetProvider() {
         remoteViews?.setOnClickPendingIntent(R.id.imgbtn_close_activities, getPendingSelfIntent(context, CLOSE_ACTIVITIES))
         remoteViews?.setOnClickPendingIntent(R.id.imgbtn_fab, getPendingSelfIntent(context, ASSISTIVE_TOUCH))
 
-    //    remoteViews?.setOnClickPendingIntent(R.id.switch_arrow, getPendingSelfIntent(context, ARROW_PAGES))
-    //    remoteViews?.setOnClickPendingIntent(R.id.btn_ui_down, getPendingSelfIntent(context, ARROW_DOWN))
-        remoteViews?.setOnClickPendingIntent(R.id.btn_ui_next, getPendingSelfIntent(context, NEXT_STATE))
-        remoteViews?.setOnClickPendingIntent(R.id.btn_ui_prev, getPendingSelfIntent(context, PREV_STATE))
 
         val dummyIntent = PendingIntent.getActivity(
             context,
@@ -976,6 +974,7 @@ class NewAppWidget : AppWidgetProvider() {
         // relies on exists, otherwise lateinit access throws UninitializedPropertyAccessException.
         ensureRemoteViews(widgetContext)
         ensurePrefs(widgetContext)
+        ensureStacks(widgetContext)
 
         val showConfigUI = sharedPreferences.getBoolean("showWallpaperConfigUI", false)
         remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, if (showConfigUI) View.VISIBLE else View.GONE)
@@ -1365,6 +1364,87 @@ class NewAppWidget : AppWidgetProvider() {
 
     }
 
+    private fun createItemRemoteViews(
+        context: Context,
+        position: Int,
+        text: String
+    ): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_stack_item)
+      //  rv.setTextViewText(R.id.widget_item_text, text)
+
+        // Position-based visibility
+        if (position == 0) {
+            rv.setTextViewText(R.id.rl_tx_still_, "STILL!")
+            rv.setViewVisibility(R.id.rl_still, View.VISIBLE)
+            rv.setViewVisibility(R.id.rl_active, View.GONE)
+            rv.setViewVisibility(R.id.rl_speed, View.GONE)
+        } else if (position == 1) {
+            rv.setTextViewText(R.id.rl_tx_walking_, "ACTIVE!")
+            rv.setViewVisibility(R.id.rl_still, View.GONE)
+            rv.setViewVisibility(R.id.rl_active, View.VISIBLE)
+            rv.setViewVisibility(R.id.rl_speed, View.GONE)
+        } else if (position == 2) {
+            rv.setTextViewText(R.id.tx_sp_, "TRAVEL")
+            rv.setViewVisibility(R.id.rl_still, View.GONE)
+            rv.setViewVisibility(R.id.rl_active, View.GONE)
+            rv.setViewVisibility(R.id.rl_speed, View.VISIBLE)
+        }
+
+    /*    val fillInIntent = Intent().apply {
+            putExtra(EXTRA_ITEM_TEXT, text)
+        }
+        rv.setOnClickFillInIntent(R.id.widget_item_container, fillInIntent)*/
+
+        return rv
+    }
+
+    private fun ensureStacks(widgetContext: Context) {
+
+        val items = listOf("STILL", "ACTIVE", "TRAVEL")
+
+        if (remoteViews == null) {
+            remoteViews = RemoteViews(widgetContext.packageName, R.layout.new_app_widget)
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+
+            val builder = RemoteViews.RemoteCollectionItems.Builder()
+            items.forEachIndexed { position, text ->
+                val itemView = createItemRemoteViews(widgetContext, position, text)
+                builder.addItem(position.toLong(), itemView)
+            }
+            val collectionItems = builder
+                .setHasStableIds(true)
+                .setViewTypeCount(1)
+                .build()
+
+            remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, collectionItems)
+        //    remoteViews?.setEmptyView(R.id.stack_view_activitystates, R.id.empty_view)
+        } else {
+
+            val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, newAppWidget)
+                // Unique URI prevents the system from reusing cached intents across instances
+                data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+            }
+
+            remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
+      //      remoteViews?.setEmptyView(R.id.stack_view_activitystates, R.id.empty_view)
+
+            // Set up click template for items inside the StackView
+            val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                action = "5053"
+            }
+            val clickPendingIntent = PendingIntent.getBroadcast(
+                widgetContext,
+                10101,
+                clickIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
+        }
+    }
+
     private fun formatDuration(millis: Long): String {
         val safeMillis = millis.coerceAtLeast(0L)
         val seconds = (safeMillis / 1000) % 60
@@ -1399,11 +1479,12 @@ class NewAppWidget : AppWidgetProvider() {
                 R.id.imgbtn_close_activities,
                 if (show) View.VISIBLE else View.INVISIBLE
             )
-            setViewVisibility(R.id.btn_ui_prev, if (show) View.VISIBLE else View.INVISIBLE)
-            setViewVisibility(R.id.btn_ui_next, if (show) View.VISIBLE else View.INVISIBLE)
+       //     setViewVisibility(R.id.btn_ui_prev, if (show) View.VISIBLE else View.INVISIBLE)
+         //   setViewVisibility(R.id.btn_ui_next, if (show) View.VISIBLE else View.INVISIBLE)
+            setViewVisibility(R.id.imgbtn_close_activities, if (show) View.VISIBLE else View.INVISIBLE)
             setViewVisibility(
-                R.id.ll_activity_states,
-                if (show) View.VISIBLE else View.INVISIBLE
+                R.id.frame_activity_states,
+                if (show) View.VISIBLE else View.GONE
             )
             setViewVisibility(
                 R.id.btn_wall_config_badge,
@@ -2017,7 +2098,12 @@ class NewAppWidget : AppWidgetProvider() {
                     sharedPreferencesEditor.putBoolean("activitiesORcontrols", true)
                         .putString("displayedAct", presentActivityState)
                         .apply()
-                    remoteViews?.setViewVisibility(R.id.rl_controls, View.VISIBLE)
+                    remoteViews?.setViewVisibility(R.id.stack_view_activitystates, View.VISIBLE)
+                    if (presentActivityState == "STILL")
+                        remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 0)
+                    else if (presentActivityState == "TRAVEL")
+                        remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 2)
+                    else remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 1)
                     updateActivityUi(remoteViews, true)
                 }
             }

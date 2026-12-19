@@ -18,11 +18,13 @@ import android.graphics.BitmapFactory
 import android.icu.util.Calendar
 import android.location.Address
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.Html
 import android.util.Log
 import android.view.View
+import android.view.WindowManager
 import android.widget.RemoteViews
 import androidx.annotation.NonNull
 import androidx.core.graphics.drawable.toBitmap
@@ -150,6 +152,38 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
             }
         }
 
+        fun createCenterCropBitmap(source: Bitmap, targetWidth: Int, targetHeight: Int): Bitmap {
+            val sourceWidth = source.width
+            val sourceHeight = source.height
+            if (sourceWidth <= 0 || sourceHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
+                return source
+            }
+
+            val scaleX = targetWidth.toFloat() / sourceWidth
+            val scaleY = targetHeight.toFloat() / sourceHeight
+            val scale = maxOf(scaleX, scaleY)
+
+            val scaledWidth = (sourceWidth * scale).toInt()
+            val scaledHeight = (sourceHeight * scale).toInt()
+
+            val scaledBitmap = Bitmap.createScaledBitmap(source, scaledWidth, scaledHeight, true)
+
+            val x = (scaledWidth - targetWidth) / 2
+            val y = (scaledHeight - targetHeight) / 2
+
+            val croppedBitmap = Bitmap.createBitmap(
+                scaledBitmap,
+                x.coerceIn(0, scaledWidth - targetWidth),
+                y.coerceIn(0, scaledHeight - targetHeight),
+                targetWidth,
+                targetHeight
+            )
+            if (scaledBitmap != croppedBitmap && scaledBitmap != source && !scaledBitmap.isRecycled) {
+                scaledBitmap.recycle()
+            }
+            return croppedBitmap
+        }
+
         fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {
             val (height: Int, width: Int) = options.outHeight to options.outWidth
             var inSampleSize = 1
@@ -182,11 +216,26 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
         }
 
         fun ensureDimensions(context: Context) {
-            if (screenWidth == 0 || screenHeight == 0) {
-                val metrics = context.resources.displayMetrics
+            try {
+                val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                if (wm != null) {
+                    val windowMetrics = wm.currentWindowMetrics
+                    val bounds = windowMetrics.bounds
+                    if (bounds.width() > 0 && bounds.height() > 0) {
+                        screenWidth = bounds.width()
+                        screenHeight = bounds.height()
+                        return
+                    }
+                }
+            } catch (_: Exception) {}
+
+            val metrics = context.resources.displayMetrics
+            if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
                 screenWidth = metrics.widthPixels
                 screenHeight = metrics.heightPixels
             }
+            if (screenWidth <= 0) screenWidth = 1080
+            if (screenHeight <= 0) screenHeight = 1920
         }
 
         var boolNewLap: Boolean = false
@@ -222,10 +271,13 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
 
             ensureDimensions(wallWorkerContext)
 
+            val targetWidth = if (wm.desiredMinimumWidth > 0) wm.desiredMinimumWidth else screenWidth
+            val targetHeight = if (wm.desiredMinimumHeight > 0) wm.desiredMinimumHeight else screenHeight
+
             greeting(wallWorkerContext)
 
             try {
-                wm.suggestDesiredDimensions(screenWidth, screenHeight)
+                wm.suggestDesiredDimensions(targetWidth, targetHeight)
             } catch (ex: Exception) {
                 Log.e(TAG, "Error suggesting dimensions", ex)
             }
@@ -269,7 +321,7 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                             inJustDecodeBounds = true
                         }
                         BitmapFactory.decodeFile(tempFile.absolutePath, options)
-                        options.inSampleSize = calculateInSampleSize(options, screenWidth, screenHeight)
+                        options.inSampleSize = calculateInSampleSize(options, targetWidth, targetHeight)
                         options.inJustDecodeBounds = false
                         
                         val newWallBitmap = BitmapFactory.decodeFile(tempFile.absolutePath, options)
@@ -277,7 +329,7 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                             if (::wallBitmap.isInitialized) recycleBitmap(wallBitmap)
                             wallBitmap = newWallBitmap
 
-                            val newScaledBitmap = Bitmap.createScaledBitmap(wallBitmap, screenWidth, screenHeight, true)
+                            val newScaledBitmap = createCenterCropBitmap(wallBitmap, targetWidth, targetHeight)
                             if (::scaledBitmap.isInitialized && scaledBitmap != newScaledBitmap && scaledBitmap != wallBitmap) {
                                 recycleBitmap(scaledBitmap)
                             }
