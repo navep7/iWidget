@@ -1,17 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/ll_activity_states"
-    android:background="@android:color/darker_gray"
+    android:id="@+id/rl_card_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal">
+    android:background="@drawable/bg_stack_card_1"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="10dp">
+
+    <!-- Top-pinned header strip: stays visible on all 3 stacked cards -->
+    <ImageView
+        android:id="@+id/iv_card_icon"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_alignParentStart="true"
+        android:layout_alignParentTop="true"
+        android:layout_marginTop="2dp"
+        android:src="@android:drawable/ic_dialog_info"
+        app:tint="#FFFFFF"
+        android:contentDescription="@null" />
+
+    <TextView
+        android:id="@+id/tv_card_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_toEndOf="@id/iv_card_icon"
+        android:layout_alignParentTop="true"
+        android:layout_marginStart="6dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Card Title"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <!-- Main body content: visible on the front-most card -->
+    <TextView
+        android:id="@+id/tv_card_body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/tv_card_title"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:maxLines="3"
+        android:text="Detailed content shown clearly on the active front card."
+        android:textColor="#E6FFFFFF"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <RelativeLayout
         android:id="@+id/rl_still"
         android:visibility="gone"
-        android:background="@drawable/gradient_glass"
+        android:layout_below="@id/tv_card_title"
+        android:layout_marginTop="4dp"
+        android:background="@android:color/transparent"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -25,7 +70,7 @@
             android:background="@drawable/speed_sign_bg"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textSize="@dimen/text_size_21"
+            android:textSize="@dimen/text_size_17"
             android:textColor="@android:color/holo_red_dark"
             android:textStyle="bold" />
 
@@ -42,7 +87,6 @@
             android:textStyle="bold"
             tools:ignore="HardcodedText" />
 
-
         <TextView
             android:id="@+id/rl_tx_still_"
             android:layout_width="match_parent"
@@ -53,13 +97,14 @@
             android:textColor="@android:color/white"
             android:textStyle="bold"
             android:textSize="@dimen/text_size_25"
-            android:text="STILL"/>
+            android:text="STILL"
+            android:visibility="gone" />
 
         <RelativeLayout
             android:id="@+id/rl_water_reminder"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_below="@+id/rl_tx_still_"
+            android:layout_alignParentTop="true"
             android:layout_centerHorizontal="true">
 
             <ImageView
@@ -67,8 +112,7 @@
                 android:layout_width="@dimen/padding_30"
                 android:layout_height="@dimen/padding_30"
                 android:src="@drawable/water_reminder"
-                android:scaleType="fitCenter"
-                app:tint="@color/white" />
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/tx_water_count"
@@ -90,13 +134,14 @@
                 android:textStyle="bold" />
         </RelativeLayout>
 
-
     </RelativeLayout>
 
     <RelativeLayout
         android:id="@+id/rl_active"
-        android:visibility="gone"
-        android:background="@drawable/gradient_glass"
+
+        android:layout_below="@id/tv_card_title"
+        android:layout_marginTop="4dp"
+        android:background="@android:color/transparent"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -116,7 +161,7 @@
             android:layout_alignParentBottom="true"
             android:layout_marginTop="@dimen/padding_5"
             android:layout_centerHorizontal="true"
-            android:text="Active: $durationStr"
+            android:text="Active : 00:00:00"
             android:textColor="@android:color/white"
             android:textStyle="bold"
             tools:ignore="HardcodedText" />
@@ -160,21 +205,7 @@
                     android:padding="@dimen/padding_2"
                     android:textSize="@dimen/text_size_10"
                     android:textColor="@android:color/holo_red_dark"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/tx_walk_static"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:background="@drawable/speed_sign_bg"
-                    android:padding="@dimen/padding_2"
-                    android:textSize="@dimen/text_size_10"
-                    android:textColor="@android:color/holo_red_dark"
-                    android:textStyle="bold"
-                    android:text="00m 00s"
-                    tools:ignore="HardcodedText" />
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <!-- Running -->
@@ -205,21 +236,7 @@
                     android:padding="@dimen/padding_2"
                     android:textSize="@dimen/text_size_10"
                     android:textColor="@android:color/holo_red_dark"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/tx_run_static"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:background="@drawable/speed_sign_bg"
-                    android:padding="@dimen/padding_2"
-                    android:textSize="@dimen/text_size_10"
-                    android:textColor="@android:color/holo_red_dark"
-                    android:textStyle="bold"
-                    android:text="00m 00s"
-                    tools:ignore="HardcodedText" />
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <!-- Cycling -->
@@ -250,25 +267,10 @@
                     android:padding="@dimen/padding_2"
                     android:textSize="@dimen/text_size_10"
                     android:textColor="@android:color/holo_red_dark"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/tx_cycle_static"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:background="@drawable/speed_sign_bg"
-                    android:padding="@dimen/padding_2"
-                    android:textSize="@dimen/text_size_10"
-                    android:textColor="@android:color/holo_red_dark"
-                    android:textStyle="bold"
-                    android:text="00m 00s"
-                    tools:ignore="HardcodedText" />
+                    android:textStyle="bold" />
             </LinearLayout>
 
         </LinearLayout>
-
 
         <TextView
             android:id="@+id/rl_tx_walking_"
@@ -280,13 +282,15 @@
             android:textStyle="bold"
             android:gravity="center"
             android:textSize="@dimen/text_size_25"
-            android:text="ACTIVE"/>
+            android:text="ACTIVE"
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/ll_steps"
             android:gravity="center"
-            android:layout_below="@+id/rl_tx_walking_"
-            android:layout_centerHorizontal="true"
+            android:layout_toEndOf="@+id/imgbtn_info_steps"
+            android:paddingStart="@dimen/padding_5"
+            android:layout_alignParentTop="true"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
@@ -314,7 +318,7 @@
                 android:textColor="@android:color/white"
                 android:textStyle="bold"
                 android:textSize="@dimen/text_size_20"
-                android:text="X.x"/>
+                android:text="0.0"/>
 
             <TextView
                 android:layout_width="wrap_content"
@@ -325,7 +329,6 @@
                 android:text=" km"/>
 
         </LinearLayout>
-
 
         <LinearLayout
             android:id="@+id/ll_kcals"
@@ -341,7 +344,7 @@
                 android:textColor="@android:color/white"
                 android:textStyle="bold"
                 android:textSize="@dimen/text_size_20"
-                android:text="52.07"/>
+                android:text="0.0"/>
 
             <TextView
                 android:layout_width="wrap_content"
@@ -357,10 +360,12 @@
 
     <RelativeLayout
         android:id="@+id/rl_speed"
-        android:visibility="gone"
+
+        android:layout_below="@id/tv_card_title"
+        android:layout_marginTop="4dp"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/gradient_glass">
+        android:background="@android:color/transparent">
 
         <TextView
             android:id="@+id/tx_sp_"
@@ -372,12 +377,13 @@
             android:textSize="@dimen/text_size_25"
             android:textStyle="bold"
             android:gravity="center"
-            android:text="SPEED "/>
+            android:text="SPEED "
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tx_kmp_"
             android:layout_centerHorizontal="true"
-            android:layout_below="@+id/tx_sp_"
+            android:layout_alignParentTop="true"
             android:textStyle="bold"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -385,12 +391,11 @@
             android:textSize="@dimen/padding_15"
             android:text="km/h"/>
 
-
         <TextView
             android:id="@+id/tx_max_speed"
             android:text="Max"
-            android:layout_width="@dimen/padding_55"
-            android:layout_height="@dimen/padding_55"
+            android:layout_width="@dimen/padding_45"
+            android:layout_height="@dimen/padding_45"
             android:layout_alignBottom="@+id/tx_speed"
             android:layout_toStartOf="@+id/tx_speed"
             android:background="@drawable/speed_sign_bg"
@@ -406,27 +411,23 @@
             android:background="@android:color/transparent"
             android:src="@android:drawable/ic_menu_info_details"
             android:layout_toEndOf="@+id/tx_speed"
-            android:layout_alignBottom="@+id/tx_speed" />
+            android:layout_alignBottom="@+id/tx_kmp_" />
 
         <TextView
             android:id="@+id/tx_active_speed_duration"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_below="@+id/imgbtn_info_speed"
+            android:layout_below="@+id/speed_chronometer"
             android:layout_centerHorizontal="true"
-            android:text="Active: $durationStr"
+            android:text="Active : 00:00:00"
             android:textColor="@android:color/white"
             android:textStyle="bold"
             tools:ignore="HardcodedText" />
 
-
-
-
-
         <Chronometer
             android:id="@+id/speed_chronometer"
-            android:layout_width="@dimen/padding_35"
-            android:layout_height="@dimen/padding_35"
+            android:layout_width="@dimen/padding_45"
+            android:layout_height="@dimen/padding_45"
             android:layout_alignBottom="@+id/tx_speed"
             android:layout_toEndOf="@+id/tx_speed"
             android:gravity="center"
@@ -434,8 +435,6 @@
             android:textSize="@dimen/text_size_10"
             android:textColor="@android:color/holo_red_dark"
             android:textStyle="bold" />
-
-
 
         <TextView
             android:id="@+id/tx_speed"
@@ -451,7 +450,55 @@
             android:textSize="@dimen/text_size_35"
             android:textStyle="bold" />
 
+    </RelativeLayout>
+
+    <RelativeLayout
+        android:id="@+id/rl_stocks"
+        android:visibility="gone"
+        android:layout_below="@id/tv_card_title"
+        android:layout_marginTop="4dp"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent">
+
+        <TextView
+            android:id="@+id/tx_stockname"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/text_size_15"
+            android:textStyle="bold"
+            android:text="Add Stocks"
+            tools:ignore="HardcodedText" />
+
+        <ImageButton
+            android:id="@+id/imgbtn_stock"
+            android:layout_width="@dimen/padding_35"
+            android:layout_height="@dimen/padding_35"
+            android:layout_centerInParent="true"
+            android:background="@android:color/transparent"
+            android:scaleType="fitCenter"
+            android:src="@android:drawable/ic_input_add"
+            tools:ignore="ContentDescription" />
+
+        <TextView
+            android:id="@+id/tx_stockprice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentBottom="true"
+            android:maxLines="1"
+            android:gravity="center"
+            android:ellipsize="end"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/text_size_17"
+            android:textStyle="bold"
+            android:text="Tap to add"
+            tools:ignore="HardcodedText" />
 
     </RelativeLayout>
 
-</FrameLayout>
+</RelativeLayout>

@@ -49,6 +49,7 @@ import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.ContactsContract
+import kotlinx.coroutines.launch
 import android.provider.Settings
 import android.renderscript.Allocation
 import android.renderscript.Element
@@ -268,6 +269,7 @@ class NewAppWidget : AppWidgetProvider() {
         if (cachedMapBitmap != null) {
             remoteViews?.setImageViewBitmap(R.id.imgv_map_icon, cachedMapBitmap)
         }
+        ensureStacks(context)
     }
 
     @SuppressLint("MissingPermission")
@@ -337,10 +339,9 @@ class NewAppWidget : AppWidgetProvider() {
 
             mAppWidgetIds = appWidgetIds
             for (appWidgetId in appWidgetIds) {
-
-
                 appWidM.updateAppWidget(appWidgetId, remoteViews)
             }
+            appWidM.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_stocks)
         } catch (e: Exception) {
             // Never let an exception escape a BroadcastReceiver callback: it kills the host process.
             Log.e(TAG, "onUpdate failed", e)
@@ -535,14 +536,6 @@ class NewAppWidget : AppWidgetProvider() {
         )
 
         remoteViews?.setOnClickPendingIntent(
-            R.id.imgbtn_add_stock, PendingIntent.getActivity(
-                context, 22,
-                Intent(context, DialogActivity::class.java).putExtra("DialogIntent", "AddAnotherStock"),
-                PendingIntent.FLAG_IMMUTABLE
-            )
-        )
-
-        remoteViews?.setOnClickPendingIntent(
             R.id.tx_wish, PendingIntent.getActivity(
                 context, 7,
                 Intent(context, DialogActivity::class.java).putExtra("DialogIntent", "ST"),
@@ -609,6 +602,11 @@ class NewAppWidget : AppWidgetProvider() {
 
         remoteViews?.setOnClickPendingIntent(
             R.id.imgv_activity_state,
+            getPendingSelfIntent(context, ACTINFO_CLICK)
+        )
+
+        remoteViews?.setOnClickPendingIntent(
+            R.id.rl_activity_states,
             getPendingSelfIntent(context, ACTINFO_CLICK)
         )
 
@@ -1045,24 +1043,18 @@ class NewAppWidget : AppWidgetProvider() {
         val durationRunStr = formatDuration(SystemClock.elapsedRealtime() - runBase).split(" ")
         val durationCycleStr = formatDuration(SystemClock.elapsedRealtime() - cycleBase).split(" ")
 
-        remoteViews?.setTextViewText(R.id.tx_walk_static, durationWalkStr[0] + "\n" + durationWalkStr[1])
-        remoteViews?.setTextViewText(R.id.tx_run_static, durationRunStr[0] + "\n" + durationRunStr[1])
-        remoteViews?.setTextViewText(R.id.tx_cycle_static, durationCycleStr[0] + "\n" + durationCycleStr[1])
 
         val isWalk = presentActivityState == "WALKING"
         val isRun = presentActivityState == "RUNNING"
         val isCycle = presentActivityState == "CYCLING"
 
         remoteViews?.setViewVisibility(R.id.walk_chronometer, if (isWalk) View.VISIBLE else View.GONE)
-        remoteViews?.setViewVisibility(R.id.tx_walk_static, if (isWalk) View.GONE else View.VISIBLE)
         if (isWalk) remoteViews?.setChronometer(R.id.walk_chronometer, walkBase, null, true)
 
         remoteViews?.setViewVisibility(R.id.run_chronometer, if (isRun) View.VISIBLE else View.GONE)
-        remoteViews?.setViewVisibility(R.id.tx_run_static, if (isRun) View.GONE else View.VISIBLE)
         if (isRun) remoteViews?.setChronometer(R.id.run_chronometer, runBase, null, true)
 
         remoteViews?.setViewVisibility(R.id.cycle_chronometer, if (isCycle) View.VISIBLE else View.GONE)
-        remoteViews?.setViewVisibility(R.id.tx_cycle_static, if (isCycle) View.GONE else View.VISIBLE)
         if (isCycle) remoteViews?.setChronometer(R.id.cycle_chronometer, cycleBase, null, true)
 
         val redColor = android.graphics.Color.RED
@@ -1331,11 +1323,6 @@ class NewAppWidget : AppWidgetProvider() {
             try {
                 val type = object : TypeToken<ArrayList<com.belaku.Stock>>() {}.type
                 val stocks: ArrayList<com.belaku.Stock> = Gson().fromJson(jsonStocks, type)
-                remoteViews?.setViewVisibility(R.id.imgbtn_add_stock, View.VISIBLE)
-                if (stocks.size == 1)
-                    remoteViews?.setImageViewResource(R.id.imgbtn_add_stock, android.R.drawable.ic_input_add)
-                else if (stocks.size > 1)
-                    remoteViews?.setImageViewResource(R.id.imgbtn_add_stock, R.drawable.baseline_more_horiz_24)
                 val selectedSymbol = sharedPreferences.getString("selectedStockSymbol", "")
                 val selectedStock = stocks.find { it.symbol == selectedSymbol } ?: stocks.lastOrNull()
                 if (selectedStock != null) {
@@ -1347,7 +1334,7 @@ class NewAppWidget : AppWidgetProvider() {
                 } else {
                     remoteViews?.setTextViewText(R.id.tx_stockname, "Stocks!")
                     remoteViews?.setTextViewText(R.id.tx_stockprice, "")
-                    remoteViews?.setImageViewResource(R.id.imgbtn_stock, android.R.drawable.ic_menu_add)
+                    remoteViews?.setViewVisibility(R.id.imgbtn_stock, View.INVISIBLE)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading stocks in widget", e)
@@ -1355,7 +1342,7 @@ class NewAppWidget : AppWidgetProvider() {
         } else {
             remoteViews?.setTextViewText(R.id.tx_stockname, "Stocks!")
             remoteViews?.setTextViewText(R.id.tx_stockprice, "")
-            remoteViews?.setImageViewResource(R.id.imgbtn_stock, android.R.drawable.ic_menu_add)
+            remoteViews?.setViewVisibility(R.id.imgbtn_stock, View.INVISIBLE)
         }
 
 
@@ -1364,86 +1351,6 @@ class NewAppWidget : AppWidgetProvider() {
 
     }
 
-    private fun createItemRemoteViews(
-        context: Context,
-        position: Int,
-        text: String
-    ): RemoteViews {
-        val rv = RemoteViews(context.packageName, R.layout.widget_stack_item)
-      //  rv.setTextViewText(R.id.widget_item_text, text)
-
-        // Position-based visibility
-        if (position == 0) {
-            rv.setTextViewText(R.id.rl_tx_still_, "STILL!")
-            rv.setViewVisibility(R.id.rl_still, View.VISIBLE)
-            rv.setViewVisibility(R.id.rl_active, View.GONE)
-            rv.setViewVisibility(R.id.rl_speed, View.GONE)
-        } else if (position == 1) {
-            rv.setTextViewText(R.id.rl_tx_walking_, "ACTIVE!")
-            rv.setViewVisibility(R.id.rl_still, View.GONE)
-            rv.setViewVisibility(R.id.rl_active, View.VISIBLE)
-            rv.setViewVisibility(R.id.rl_speed, View.GONE)
-        } else if (position == 2) {
-            rv.setTextViewText(R.id.tx_sp_, "TRAVEL")
-            rv.setViewVisibility(R.id.rl_still, View.GONE)
-            rv.setViewVisibility(R.id.rl_active, View.GONE)
-            rv.setViewVisibility(R.id.rl_speed, View.VISIBLE)
-        }
-
-    /*    val fillInIntent = Intent().apply {
-            putExtra(EXTRA_ITEM_TEXT, text)
-        }
-        rv.setOnClickFillInIntent(R.id.widget_item_container, fillInIntent)*/
-
-        return rv
-    }
-
-    private fun ensureStacks(widgetContext: Context) {
-
-        val items = listOf("STILL", "ACTIVE", "TRAVEL")
-
-        if (remoteViews == null) {
-            remoteViews = RemoteViews(widgetContext.packageName, R.layout.new_app_widget)
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-
-            val builder = RemoteViews.RemoteCollectionItems.Builder()
-            items.forEachIndexed { position, text ->
-                val itemView = createItemRemoteViews(widgetContext, position, text)
-                builder.addItem(position.toLong(), itemView)
-            }
-            val collectionItems = builder
-                .setHasStableIds(true)
-                .setViewTypeCount(1)
-                .build()
-
-            remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, collectionItems)
-        //    remoteViews?.setEmptyView(R.id.stack_view_activitystates, R.id.empty_view)
-        } else {
-
-            val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, newAppWidget)
-                // Unique URI prevents the system from reusing cached intents across instances
-                data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
-            }
-
-            remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
-      //      remoteViews?.setEmptyView(R.id.stack_view_activitystates, R.id.empty_view)
-
-            // Set up click template for items inside the StackView
-            val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
-                action = "5053"
-            }
-            val clickPendingIntent = PendingIntent.getBroadcast(
-                widgetContext,
-                10101,
-                clickIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
-        }
-    }
 
     private fun formatDuration(millis: Long): String {
         val safeMillis = millis.coerceAtLeast(0L)
@@ -1476,36 +1383,21 @@ class NewAppWidget : AppWidgetProvider() {
     private fun updateActivityUi(rv: RemoteViews?, show: Boolean) {
         rv?.apply {
             setViewVisibility(
-                R.id.imgbtn_close_activities,
-                if (show) View.VISIBLE else View.INVISIBLE
+                R.id.rl_controls,
+                if (show) View.GONE else View.VISIBLE
             )
-       //     setViewVisibility(R.id.btn_ui_prev, if (show) View.VISIBLE else View.INVISIBLE)
-         //   setViewVisibility(R.id.btn_ui_next, if (show) View.VISIBLE else View.INVISIBLE)
-            setViewVisibility(R.id.imgbtn_close_activities, if (show) View.VISIBLE else View.INVISIBLE)
+            setViewVisibility(
+                R.id.imgbtn_close_activities,
+                if (show) View.VISIBLE else View.GONE
+            )
             setViewVisibility(
                 R.id.frame_activity_states,
                 if (show) View.VISIBLE else View.GONE
             )
             setViewVisibility(
-                R.id.btn_wall_config_badge,
-                if (show) View.INVISIBLE else View.VISIBLE
+                R.id.stack_view_activitystates,
+                if (show) View.VISIBLE else View.GONE
             )
-
-            setViewVisibility(R.id.rl_setwall, if (show) View.INVISIBLE else View.VISIBLE)
-            setViewVisibility(R.id.imgbtn_qr, if (show) View.INVISIBLE else View.VISIBLE)
-            setViewVisibility(
-                R.id.imgbtn_g_apps,
-                if (show) View.INVISIBLE else View.VISIBLE
-            )
-            setViewVisibility(R.id.imgbtn_lock, if (show) View.INVISIBLE else View.VISIBLE)
-            setViewVisibility(
-                R.id.imgbtn_speech,
-                if (show) View.INVISIBLE else View.VISIBLE
-            )
-            setViewVisibility(R.id.tx_myspace, if (show) View.INVISIBLE else View.VISIBLE)
-            setViewVisibility(R.id.imgv_conf, if (show) View.INVISIBLE else View.VISIBLE)
-            setViewVisibility(R.id.imgv_ps, if (show) View.INVISIBLE else View.VISIBLE)
-            setViewVisibility(R.id.imgv_dialler, if (show) View.INVISIBLE else View.VISIBLE)
 
             if (show) {
                 val displayedAct = sharedPreferences.getString("displayedAct", presentActivityState) ?: presentActivityState
@@ -1638,7 +1530,6 @@ class NewAppWidget : AppWidgetProvider() {
                 R.id.rl_activity_states,
                 R.id.rl_unlocks,
                 R.id.rl_scrtime,
-                R.id.ll_stock,
             )
 
      //       remoteViews?.setInt(R.id.rl_controls, "setBackgroundResource", controlsBackground)
@@ -1646,6 +1537,7 @@ class NewAppWidget : AppWidgetProvider() {
             glassPanelIds.forEach { panelId ->
                 remoteViews?.setInt(panelId, "setBackgroundResource", glassBackground)
             }
+            remoteViews?.setInt(R.id.stack_view_stocks, "setBackgroundResource", android.R.color.transparent)
             if (isWallpaperDark) {
                 remoteViews?.setTextColor(R.id.tx_place, Color.WHITE)
                 remoteViews?.setTextColor(R.id.tx_weather, Color.WHITE)
@@ -2045,6 +1937,19 @@ class NewAppWidget : AppWidgetProvider() {
 
         when (action) {
 
+            "ACTION_STOCK_CLICK" -> {
+                val dialogType = intent.getStringExtra("DialogIntent") ?: "AddAnotherStock"
+                val dialogIntent = Intent(widgetContext, DialogActivity::class.java).apply {
+                    putExtra("DialogIntent", dialogType)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    widgetContext.startActivity(dialogIntent)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to launch DialogActivity from stock click", e)
+                }
+            }
+
 
             LOC_P_REQ -> {
                     requestFeaturePermission(widgetContext, FeaturePermission.PLACE_INFO)
@@ -2093,19 +1998,18 @@ class NewAppWidget : AppWidgetProvider() {
                 }
             }
             ACTINFO_CLICK -> {
-          //      makeToast(widgetContext, presentActivityState)
-                if (presentActivityState.isNotEmpty()) {
-                    sharedPreferencesEditor.putBoolean("activitiesORcontrols", true)
-                        .putString("displayedAct", presentActivityState)
-                        .apply()
-                    remoteViews?.setViewVisibility(R.id.stack_view_activitystates, View.VISIBLE)
-                    if (presentActivityState == "STILL")
-                        remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 0)
-                    else if (presentActivityState == "TRAVEL")
-                        remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 2)
-                    else remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 1)
-                    updateActivityUi(remoteViews, true)
-                }
+                val actState = presentActivityState.ifBlank { "STILL" }
+                sharedPreferencesEditor.putBoolean("activitiesORcontrols", true)
+                    .putString("displayedAct", actState)
+                    .apply()
+                remoteViews?.setViewVisibility(R.id.stack_view_activitystates, View.VISIBLE)
+                remoteViews?.setViewVisibility(R.id.rl_controls, View.GONE)
+                if (actState == "STILL")
+                    remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 0)
+                else if (actState == "TRAVEL")
+                    remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 2)
+                else remoteViews?.setDisplayedChild(R.id.stack_view_activitystates, 1)
+                updateActivityUi(remoteViews, true)
             }
             NEXT_STATE -> {
                 val displayedAct = sharedPreferences.getString("displayedAct", presentActivityState)
@@ -2141,6 +2045,7 @@ class NewAppWidget : AppWidgetProvider() {
             }
             CLOSE_ACTIVITIES -> {
                 sharedPreferencesEditor.putBoolean("activitiesORcontrols", false).apply()
+                remoteViews?.setViewVisibility(R.id.rl_controls, View.VISIBLE)
                 updateActivityUi(remoteViews, false)
             }
             ASSISTIVE_TOUCH -> {
@@ -2847,6 +2752,7 @@ class NewAppWidget : AppWidgetProvider() {
                 if (isAppWidMInitialized()) {
                     if (remoteViews == null) {
                         remoteViews = RemoteViews(context.packageName, R.layout.new_app_widget)
+                        ensureStacks(context)
                     }
                     remoteViews?.setImageViewBitmap(R.id.imgv_street_icon, scaledBitmap)
                     if (::newAppWidget.isInitialized) {
@@ -3044,6 +2950,7 @@ class NewAppWidget : AppWidgetProvider() {
                 }
                 if (remoteViews == null) {
                     remoteViews = RemoteViews(appContext.packageName, R.layout.new_app_widget)
+                    ensureStacks(appContext)
                 }
                 if (!isAppWidgetIdsInitialized()) {
                     i_appWidgetIds = appWidM.getAppWidgetIds(newAppWidget)
@@ -3376,6 +3283,279 @@ class NewAppWidget : AppWidgetProvider() {
             } else {
                 return false
             }
+        }
+
+        fun ensureStacks(widgetContext: Context) {
+            val items = listOf("STILL", "ACTIVE", "TRAVEL")
+
+            if (remoteViews == null) {
+                remoteViews = RemoteViews(widgetContext.packageName, R.layout.new_app_widget)
+            }
+
+            val widgetId = if (isAppWidgetIdsInitialized()) i_appWidgetIds[0] else AppWidgetManager.INVALID_APPWIDGET_ID
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val builder = RemoteViews.RemoteCollectionItems.Builder()
+                items.forEachIndexed { position, text ->
+                    val itemView = createItemRemoteViews(widgetContext, position, text)
+                    builder.addItem(position.toLong(), itemView)
+                }
+                val collectionItems = builder
+                    .setHasStableIds(true)
+                    .setViewTypeCount(1)
+                    .build()
+
+                remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, collectionItems)
+            } else {
+                val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+                }
+                remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
+                val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                    action = "5053"
+                }
+                val clickPendingIntent = PendingIntent.getBroadcast(
+                    widgetContext,
+                    10101,
+                    clickIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
+            }
+
+            // Bind Stock Stack View separately
+            val jsonStocks = sharedPreferences.getString("listStocks", "")
+            val stockList = mutableListOf<com.belaku.Stock>()
+            if (!jsonStocks.isNullOrEmpty()) {
+                try {
+                    val type = object : TypeToken<ArrayList<com.belaku.Stock>>() {}.type
+                    val parsed: ArrayList<com.belaku.Stock>? = Gson().fromJson(jsonStocks, type)
+                    if (parsed != null) {
+                        stockList.addAll(parsed.filterNotNull())
+                    }
+                } catch (e: Exception) {
+                    Log.e("NewAppWidget", "Error parsing listStocks in ensureStacks", e)
+                }
+            }
+            if (stockList.isEmpty()) {
+                stockList.add(com.belaku.Stock("", "Add Stocks", 0.0, 0.0))
+            }
+
+            val stockServiceIntent = Intent(widgetContext, StockWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId")
+            }
+            remoteViews?.setViewVisibility(R.id.stack_view_stocks, View.VISIBLE)
+            remoteViews?.setRemoteAdapter(R.id.stack_view_stocks, stockServiceIntent)
+
+            val stockClickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                action = "ACTION_STOCK_CLICK"
+            }
+            val stockClickPendingIntent = PendingIntent.getBroadcast(
+                widgetContext,
+                10102,
+                stockClickIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            remoteViews?.setPendingIntentTemplate(R.id.stack_view_stocks, stockClickPendingIntent)
+
+            val appWidgetManager = AppWidgetManager.getInstance(widgetContext)
+            val appWidgetIds = if (isAppWidgetIdsInitialized() && i_appWidgetIds.isNotEmpty()) {
+                i_appWidgetIds
+            } else {
+                appWidgetManager.getAppWidgetIds(ComponentName(widgetContext, NewAppWidget::class.java))
+            }
+            if (appWidgetIds.isNotEmpty()) {
+                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_stocks)
+            }
+        }
+
+        fun createItemRemoteViews(
+            context: Context,
+            position: Int,
+            text: String
+        ): RemoteViews {
+            val rv = RemoteViews(context.packageName, R.layout.widget_stack_item)
+          //  rv.setTextViewText(R.id.widget_item_text, text)
+
+            // Position-based visibility
+            if (position == 0) {
+                rv.setTextViewText(R.id.tv_card_title, "STILL!")
+                rv.setViewVisibility(R.id.rl_still, View.VISIBLE)
+                rv.setViewVisibility(R.id.rl_active, View.GONE)
+                rv.setViewVisibility(R.id.rl_speed, View.GONE)
+            } else if (position == 1) {
+                rv.setTextViewText(R.id.tv_card_title, "ACTIVE!")
+                rv.setViewVisibility(R.id.rl_still, View.GONE)
+                rv.setViewVisibility(R.id.rl_active, View.VISIBLE)
+                rv.setViewVisibility(R.id.rl_speed, View.GONE)
+            } else if (position == 2) {
+                rv.setTextViewText(R.id.tv_card_title, "TRAVEL")
+                rv.setViewVisibility(R.id.rl_still, View.GONE)
+                rv.setViewVisibility(R.id.rl_active, View.GONE)
+                rv.setViewVisibility(R.id.rl_speed, View.VISIBLE)
+            }
+
+        /*    val fillInIntent = Intent().apply {
+                putExtra(EXTRA_ITEM_TEXT, text)
+            }
+            rv.setOnClickFillInIntent(R.id.widget_item_container, fillInIntent)*/
+
+            return rv
+        }
+
+        fun createStockItemRemoteViews(context: Context, stock: com.belaku.Stock): RemoteViews {
+            val rv = RemoteViews(context.packageName, R.layout.widget_stock_card)
+            val isRealStock = stock.symbol.isNotBlank() || (stock.sname.isNotBlank() && stock.sname != "Add Stocks" && stock.sname != "Add Stocks!")
+
+            if (isRealStock) {
+                val nameToShow = stock.sname.ifBlank { stock.symbol }
+                rv.setTextViewText(R.id.tx_stockname, nameToShow)
+                rv.setTextColor(R.id.tx_stockname, android.graphics.Color.WHITE)
+
+                val priceStr = if (stock.s_cprice > 0) {
+                    String.format(Locale.US, "%.2f $", stock.s_cprice)
+                } else {
+                    "0.00 $"
+                }
+                rv.setTextViewText(R.id.tx_stockprice, priceStr)
+
+                rv.setViewVisibility(R.id.imgbtn_stock, View.VISIBLE)
+                if (stock.s_cprice > stock.s_pprice) {
+                    rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_up)
+                    rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.parseColor("#4CAF50"))
+                } else if (stock.s_cprice < stock.s_pprice) {
+                    rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_down)
+                    rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.parseColor("#F44336"))
+                } else {
+                    rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_up)
+                    rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
+                }
+            } else {
+                rv.setTextViewText(R.id.tx_stockname, "Add Stocks!")
+                rv.setTextColor(R.id.tx_stockname, android.graphics.Color.WHITE)
+
+                rv.setTextViewText(R.id.tx_stockprice, "Tap to add")
+                rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
+
+                rv.setViewVisibility(R.id.imgbtn_stock, View.INVISIBLE)
+            }
+
+            val fillInIntent = Intent().apply {
+                putExtra("EXTRA_CLICK_TARGET", "DIALOG_INFO")
+                putExtra("DialogIntent", if (isRealStock) "AddAnotherStock" else "AddStock")
+            }
+            rv.setOnClickFillInIntent(R.id.ll_stock_item, fillInIntent)
+
+            return rv
+        }
+
+        private val downloadingLogos = java.util.Collections.synchronizedSet(HashSet<String>())
+
+        fun generateStockLogoBitmap(symbol: String): Bitmap {
+            val width = 200
+            val height = 200
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            val paintBg = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#30FFFFFF")
+                isAntiAlias = true
+            }
+            canvas.drawCircle(width / 2f, height / 2f, width / 2f - 10f, paintBg)
+
+            val paintText = android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textSize = if (symbol.length > 3) 36f else 48f
+                isAntiAlias = true
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            val xPos = width / 2f
+            val yPos = (height / 2f) - ((paintText.descent() + paintText.ascent()) / 2f)
+            canvas.drawText(symbol.uppercase(Locale.ROOT), xPos, yPos, paintText)
+            return bitmap
+        }
+
+        fun getCachedStockLogo(context: Context, symbol: String): Bitmap? {
+            if (symbol.isBlank()) return null
+            val file = java.io.File(context.filesDir, "stock_logo_${symbol.trim().lowercase(Locale.ROOT)}.png")
+            if (file.exists() && file.length() > 0) {
+                try {
+                    val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+                    if (bmp != null) return bmp
+                } catch (_: Exception) {}
+            }
+            return generateStockLogoBitmap(symbol)
+        }
+
+        fun prefetchStockLogos(context: Context, stocks: List<com.belaku.Stock>) {
+            val symbolsToDownload = stocks.map { it.symbol.trim() }
+                .filter { it.isNotBlank() && it != "Add Stocks" }
+                .filter { symbol ->
+                    val file = java.io.File(context.filesDir, "stock_logo_${symbol.lowercase(Locale.ROOT)}.png")
+                    (!file.exists() || file.length() == 0L) && downloadingLogos.add(symbol.lowercase(Locale.ROOT))
+                }
+
+            if (symbolsToDownload.isEmpty()) return
+
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                var anyDownloaded = false
+                for (symbol in symbolsToDownload) {
+                    val downloaded = downloadAndSaveStockLogo(context, symbol)
+                    if (downloaded) anyDownloaded = true
+                    downloadingLogos.remove(symbol.lowercase(Locale.ROOT))
+                }
+                if (anyDownloaded) {
+                    try {
+                        val appWidgetManager = AppWidgetManager.getInstance(context)
+                        val componentName = ComponentName(context, NewAppWidget::class.java)
+                        val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
+                        if (appWidgetIds.isNotEmpty()) {
+                            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_stocks)
+                        }
+                    } catch (e: Exception) {
+                        Log.e("NewAppWidget", "Error notifying stock stack view after logo prefetch", e)
+                    }
+                }
+            }
+        }
+
+        private fun downloadAndSaveStockLogo(context: Context, symbol: String): Boolean {
+            if (symbol.isBlank()) return false
+            val cleanSymbol = symbol.trim().uppercase(Locale.ROOT)
+            val lowerSymbol = symbol.trim().lowercase(Locale.ROOT)
+            val file = java.io.File(context.filesDir, "stock_logo_$lowerSymbol.png")
+            val urls = listOf(
+                "https://assets.parqet.com/logos/symbol/$cleanSymbol?format=png",
+                "https://raw.githubusercontent.com/polygon-io/ticker-logos/main/logos/$lowerSymbol/logo.png",
+                "https://images.financialmodelingprep.com/symbol/$cleanSymbol.png"
+            )
+            for (urlString in urls) {
+                try {
+                    val url = java.net.URL(urlString)
+                    val conn = url.openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 5000
+                    conn.readTimeout = 5000
+                    conn.instanceFollowRedirects = true
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                    conn.setRequestProperty("Accept", "image/png,image/jpeg,image/*")
+                    if (conn.responseCode == 200) {
+                        conn.inputStream.use { input ->
+                            val bitmap = android.graphics.BitmapFactory.decodeStream(input)
+                            if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
+                                java.io.FileOutputStream(file).use { out ->
+                                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                                }
+                                return true
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    // try next URL
+                }
+            }
+            return false
         }
 
         private var appIndex: Int = 0

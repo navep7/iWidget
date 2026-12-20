@@ -797,7 +797,7 @@ class DialogActivity : AppCompatActivity() {
                     }
 
                    
-                    val txWalking = walkingLayout.findViewById<TextView>(R.id.rl_tx_walking_)
+                  /*  val txWalking = walkingLayout.findViewById<TextView>(R.id.rl_tx_walking_)
 
                     txWalking.text = "ACTIVE"
 
@@ -808,7 +808,7 @@ class DialogActivity : AppCompatActivity() {
                     walkingLayout.findViewById<TextView>(R.id.rl_tx_cals).text = NewAppWidget.calculateCaloriesFromSteps(stepsToday, weightKgAct, heightCmAct).toInt().toString()
                     speedLayout.findViewById<TextView>(R.id.tx_speed).text = speedInKmph.toString()
                     speedLayout.findViewById<TextView>(R.id.tx_max_speed).text = sharedPreferences.getInt("maxSpeedToday", 0).toString()
-                    stillLayout.findViewById<TextView>(R.id.tx_water_count).text = sharedPreferences.getInt("waterCount", 0).toString()
+                    stillLayout.findViewById<TextView>(R.id.tx_water_count).text = sharedPreferences.getInt("waterCount", 0).toString()*/
                 }
                 "AccessibilityPermDialog" -> {
                     AlertDialog.Builder(this)
@@ -953,8 +953,8 @@ class DialogActivity : AppCompatActivity() {
                                                         response.pc
                                                     )
                                                 )
-                                                sharedPreferencesEditor.putString("listStocks", Gson().toJson(listStocks)).apply()
-                                                sharedPreferencesEditor.putString("selectedStockSymbol", symbol).apply()
+                                                sharedPreferencesEditor.putString("listStocks", Gson().toJson(listStocks)).commit()
+                                                sharedPreferencesEditor.putString("selectedStockSymbol", symbol).commit()
 
                                                 withContext(Dispatchers.Main) {
                                                     updateWidget()
@@ -1119,12 +1119,12 @@ class DialogActivity : AppCompatActivity() {
                 if (index in listStocks.indices) {
                     val removedStock = listStocks.removeAt(index)
                     ensurePrefs()
-                    sharedPreferencesEditor.putString("listStocks", Gson().toJson(listStocks)).apply()
+                    sharedPreferencesEditor.putString("listStocks", Gson().toJson(listStocks)).commit()
 
                     val savedSymbol = sharedPreferences.getString("selectedStockSymbol", "")
                     if (removedStock.symbol == savedSymbol) {
                         val newSymbol = listStocks.getOrNull(index.coerceAtMost(listStocks.lastIndex))?.symbol ?: ""
-                        sharedPreferencesEditor.putString("selectedStockSymbol", newSymbol).apply()
+                        sharedPreferencesEditor.putString("selectedStockSymbol", newSymbol).commit()
                     }
 
                     updateWidget()
@@ -1265,12 +1265,16 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private fun updateWidget() {
+        val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
+        val ids = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, NewAppWidget::class.java))
         val intent = Intent(applicationContext, NewAppWidget::class.java).apply {
             action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            val ids = AppWidgetManager.getInstance(application).getAppWidgetIds(ComponentName(application, NewAppWidget::class.java))
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
         }
         sendBroadcast(intent)
+        if (ids.isNotEmpty()) {
+            appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
+        }
     }
 
     private fun getAppNameFromPkg(context: Context, packageName: String?): String {
@@ -1739,15 +1743,19 @@ class DialogActivity : AppCompatActivity() {
                     }
                     listStocks.clear()
                     listStocks.addAll(updatedList)
-                    sharedPreferencesEditor.putString("listStocks", Gson().toJson(listStocks)).apply()
+                    sharedPreferencesEditor.putString("listStocks", Gson().toJson(listStocks)).commit()
 
                     withContext(Dispatchers.Main) {
+                        val appWidgetManager = AppWidgetManager.getInstance(context)
+                        val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, NewAppWidget::class.java))
                         val intent = Intent(context, NewAppWidget::class.java).apply {
                             action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NewAppWidget::class.java))
                             putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
                         }
                         context.sendBroadcast(intent)
+                        if (ids.isNotEmpty()) {
+                            appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
+                        }
                         onComplete?.invoke()
                     }
                 } catch (e: Exception) {

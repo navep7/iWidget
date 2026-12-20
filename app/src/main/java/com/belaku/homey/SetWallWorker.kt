@@ -216,26 +216,39 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
         }
 
         fun ensureDimensions(context: Context) {
+            var w = 0
+            var h = 0
             try {
                 val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                 if (wm != null) {
                     val windowMetrics = wm.currentWindowMetrics
                     val bounds = windowMetrics.bounds
                     if (bounds.width() > 0 && bounds.height() > 0) {
-                        screenWidth = bounds.width()
-                        screenHeight = bounds.height()
-                        return
+                        w = bounds.width()
+                        h = bounds.height()
                     }
                 }
             } catch (_: Exception) {}
 
-            val metrics = context.resources.displayMetrics
-            if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
-                screenWidth = metrics.widthPixels
-                screenHeight = metrics.heightPixels
+            if (w <= 0 || h <= 0) {
+                val metrics = context.resources.displayMetrics
+                w = metrics.widthPixels
+                h = metrics.heightPixels
             }
-            if (screenWidth <= 0) screenWidth = 1080
-            if (screenHeight <= 0) screenHeight = 1920
+            if (w <= 0) w = 1080
+            if (h <= 0) h = 1920
+
+            val orientation = context.resources.configuration.orientation
+            if (orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+                screenWidth = minOf(w, h)
+                screenHeight = maxOf(w, h)
+            } else if (orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                screenWidth = maxOf(w, h)
+                screenHeight = minOf(w, h)
+            } else {
+                screenWidth = w
+                screenHeight = h
+            }
         }
 
         var boolNewLap: Boolean = false
@@ -271,8 +284,8 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
 
             ensureDimensions(wallWorkerContext)
 
-            val targetWidth = if (wm.desiredMinimumWidth > 0) wm.desiredMinimumWidth else screenWidth
-            val targetHeight = if (wm.desiredMinimumHeight > 0) wm.desiredMinimumHeight else screenHeight
+            val targetWidth = screenWidth
+            val targetHeight = screenHeight
 
             greeting(wallWorkerContext)
 
@@ -350,6 +363,39 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                     downloadSuccess = false
                 }
 
+                if (!downloadSuccess) {
+                    val loadedBitmap = loadWallBitmap(wallWorkerContext)
+                    if (loadedBitmap != null) {
+                        if (::wallBitmap.isInitialized) recycleBitmap(wallBitmap)
+                        wallBitmap = loadedBitmap
+                        val newScaledBitmap = createCenterCropBitmap(wallBitmap, targetWidth, targetHeight)
+                        if (::scaledBitmap.isInitialized && scaledBitmap != newScaledBitmap && scaledBitmap != wallBitmap) {
+                            recycleBitmap(scaledBitmap)
+                        }
+                        scaledBitmap = newScaledBitmap
+                        downloadSuccess = true
+                    } else {
+                        val defaultBitmap = android.graphics.Bitmap.createBitmap(targetWidth, targetHeight, android.graphics.Bitmap.Config.ARGB_8888)
+                        val canvas = android.graphics.Canvas(defaultBitmap)
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = android.graphics.LinearGradient(
+                                0f, 0f, 0f, targetHeight.toFloat(),
+                                intArrayOf(0xFF1a2a6c.toInt(), 0xFFb21f1f.toInt(), 0xFFfdbb2d.toInt()),
+                                null, android.graphics.Shader.TileMode.CLAMP
+                            )
+                        }
+                        canvas.drawRect(0f, 0f, targetWidth.toFloat(), targetHeight.toFloat(), paint)
+                        if (::wallBitmap.isInitialized) recycleBitmap(wallBitmap)
+                        wallBitmap = defaultBitmap
+                        if (::scaledBitmap.isInitialized && scaledBitmap != defaultBitmap) {
+                            recycleBitmap(scaledBitmap)
+                        }
+                        scaledBitmap = defaultBitmap
+                        saveBitmapToInternalStorage(wallWorkerContext, scaledBitmap)
+                        downloadSuccess = true
+                    }
+                }
+
                 if (downloadSuccess) {
                     if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled) {
                         val wallType = sharedPreferences.getString("wallpaper_type", "live")
@@ -363,10 +409,11 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                             // Both are live and Live Wallpaper Service is active!
                             WallService.notifyWallpaperUpdated()
                         } else {
+                            val visibleRect = android.graphics.Rect(0, 0, scaledBitmap.width, scaledBitmap.height)
                             // Home Screen handling: set static wallpaper if homeMode is static OR if Live Wallpaper service is not set as system live wallpaper
                             if (homeMode == "static" || !isLiveActive) {
                                 try {
-                                    wm.setBitmap(scaledBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
+                                    wm.setBitmap(scaledBitmap, visibleRect, true, WallpaperManager.FLAG_SYSTEM)
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Error setting home screen static wallpaper with FLAG_SYSTEM, trying fallback", e)
                                     try {
@@ -380,7 +427,7 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                             if (lockMode == "static" || !isLiveActive) {
                                 try {
                                     val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
-                                    wm.setBitmap(diffuseBmp, null, true, WallpaperManager.FLAG_LOCK)
+                                    wm.setBitmap(diffuseBmp, visibleRect, true, WallpaperManager.FLAG_LOCK)
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Error setting lock screen wallpaper", e)
                                 }

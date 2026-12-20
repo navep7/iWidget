@@ -21,7 +21,10 @@ http://developer.android.com/guide/topics/appwidgets/index.html#CreatingLayout
     <dimen name="padding_50">50dp</dimen>
     <dimen name="padding_55">55dp</dimen>
     <dimen name="padding_65">65dp</dimen>
+    <dimen name="padding_70">70dp</dimen>
     <dimen name="padding_75">75dp</dimen>
+
+    <dimen name="padding_90">90dp</dimen>
     <dimen name="padding_100">100dp</dimen>
     <dimen name="padding_125">125dp</dimen>
 

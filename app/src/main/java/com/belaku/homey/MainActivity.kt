@@ -380,25 +380,22 @@ class MainActivity : AppCompatActivity() {
 
             if (fabMain.text == "Set" || fabMain.text == "Exp ~ Set again!") {
                 if (frameDay.isGone) {
-
-                    fabDay.visibility = View.VISIBLE
                     frameMin.visibility = View.VISIBLE
                     frameHour.visibility = View.VISIBLE
                     frameDay.visibility = View.VISIBLE
+                    fabMin.visibility = View.VISIBLE
+                    fabHour.visibility = View.VISIBLE
+                    fabDay.visibility = View.VISIBLE
                     TxAutoUpdate.visibility = View.VISIBLE
-                    // Add animation here to expand the menu
-
-
                 } else {
-                    fabDay.visibility = View.GONE
                     frameMin.visibility = View.GONE
                     frameHour.visibility = View.GONE
                     frameDay.visibility = View.GONE
+                    fabMin.visibility = View.GONE
+                    fabHour.visibility = View.GONE
+                    fabDay.visibility = View.GONE
                     TxAutoUpdate.visibility = View.GONE
-                    // Add animation here to collapse the menu
                 }
-
-
         } else {
 
 
@@ -415,7 +412,7 @@ class MainActivity : AppCompatActivity() {
                     // Launch the system request to pin the widget
                     appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
                     remoteViews?.setTextViewText(R.id.tx_act_count, "1")
-                 //   setWalls(0)
+
                          appWidgetManager.updateAppWidget(myProvider, remoteViews)
 
                     // The widget is now on the home screen: populate the tiles whose
@@ -1003,8 +1000,16 @@ class MainActivity : AppCompatActivity() {
         if (imgUrls.isEmpty()) {
             val wallSet = sharedPreferences.getStringSet("walls", null)
             if (wallSet.isNullOrEmpty()) {
-                makeToast(applicationContext, "Please search or select wallpapers first!")
-                return
+                imgUrls.add("Nature + https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1080&q=80")
+                imgUrls.add("Nature + https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1080&q=80")
+                imgUrls.add("Nature + https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1080&q=80")
+                if (imgDescs.isEmpty()) {
+                    imgDescs.add("Nature + Beautiful Mountain Landscape")
+                    imgDescs.add("Nature + Lush Green Forest")
+                    imgDescs.add("Nature + Tropical Beach Sunset")
+                }
+            } else {
+                imgUrls.addAll(wallSet)
             }
         }
 
@@ -1012,6 +1017,9 @@ class MainActivity : AppCompatActivity() {
         wallDelay = delay.toInt()
         sharedPreferencesEditor.putString("dU", delayUnit).apply()
         sharedPreferencesEditor.putString("walltype", queryType).apply()
+        sharedPreferencesEditor.putString("wallpaper_type", "static").apply()
+        sharedPreferencesEditor.putString("wallpaper_home_mode", "static").apply()
+        sharedPreferencesEditor.putString("wallpaper_lock_mode", "static").apply()
 
         if (imgUrls.isNotEmpty()) {
             sharedPreferencesEditor.putStringSet("walls", HashSet(imgUrls))
@@ -1029,10 +1037,12 @@ class MainActivity : AppCompatActivity() {
             SetWallWorker.setWall(true, applicationContext, showProgress = false)
         }.start()
 
-        fabDay.visibility = View.GONE
         frameMin.visibility = View.GONE
         frameHour.visibility = View.GONE
         frameDay.visibility = View.GONE
+        fabMin.visibility = View.GONE
+        fabHour.visibility = View.GONE
+        fabDay.visibility = View.GONE
         TxAutoUpdate.visibility = View.GONE
     }
 

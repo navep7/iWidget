@@ -824,7 +824,7 @@
 
     <LinearLayout
         android:id="@+id/ll_right"
-        android:layout_width="@dimen/padding_65"
+        android:layout_width="@dimen/padding_75"
         android:layout_height="match_parent"
         android:weightSum="5"
         android:foregroundGravity="center"
@@ -841,67 +841,18 @@
             android:layout_width="@dimen/padding_50"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:layout_marginBottom="@dimen/fab_margin"
             android:scaleType="centerCrop"
             android:src="@drawable/launch_e" />
 
-        <LinearLayout
-            android:id="@+id/ll_stock"
-            android:orientation="vertical"
-            android:layout_marginBottom="@dimen/fab_margin"
+
+        <StackView
+            android:id="@+id/stack_view_stocks"
+            android:padding="0dp"
+            android:layout_weight="3"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="2.25"
-            android:padding="@dimen/padding_3">
-
-            <TextView
-                android:id="@+id/tx_stockname"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:gravity="center"
-                android:textColor="@color/black"
-                android:textStyle="bold"
-                android:text="StockName"/>
-
-
-            <ImageButton
-                android:id="@+id/imgbtn_stock"
-                android:layout_width="@dimen/padding_25"
-                android:layout_height="@dimen/padding_25"
-                android:layout_gravity="center"
-                android:background="@android:color/transparent"
-                android:scaleType="fitCenter"
-                android:src="@android:drawable/ic_menu_add"/>
-
-
-            <TextView
-                android:id="@+id/tx_stockprice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:gravity="center"
-                android:ellipsize="end"
-                android:textColor="@color/black"
-                android:textStyle="bold"
-                android:text="StockPrice"/>
-
-
-        </LinearLayout>
-
-        <ImageButton
-            android:id="@+id/imgbtn_add_stock"
-            android:visibility="gone"
-            android:layout_width="@dimen/padding_35"
-            android:layout_height="0dp"
-            android:layout_weight="0.75"
-            android:layout_marginTop="@dimen/margin_minus_15"
-            android:layout_marginBottom="@dimen/padding_15"
-            android:layout_gravity="center"
-            android:scaleType="fitCenter"
-            android:background="@drawable/gradient_glass_rounded_go" />
-
+            android:loopViews="true"
+            />
 
         <ImageView
             android:id="@+id/imgv_contacts"
@@ -914,9 +865,8 @@
 
     </LinearLayout>
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/ll_controls_states"
-        android:orientation="vertical"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@+id/rl_clocks"
@@ -930,7 +880,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:padding="@dimen/padding_5"
-            android:layout_alignParentTop="true">
+            android:visibility="visible">
 
             <ImageView
                 android:id="@+id/imgbtn_g_apps"
@@ -986,42 +936,6 @@
                 android:src="@drawable/qr"
                 android:tint="@color/white"
                 tools:ignore="UseAppTint" />
-
-
-            <FrameLayout
-                android:id="@+id/frame_activity_states"
-
-                android:background="@android:color/transparent"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                >
-
-                <StackView
-                    android:id="@+id/stack_view_activitystates"
-                    android:padding="0dp"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:loopViews="true" />
-
-                <TextView
-                    android:id="@+id/empty_view"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone" />
-
-            </FrameLayout>
-
-            <ImageButton
-                android:id="@+id/imgbtn_close_activities"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentTop="true"
-                android:layout_alignParentEnd="true"
-                android:elevation="10dp"
-                android:background="@android:color/transparent"
-                android:src="@android:drawable/ic_notification_clear_all"
-                android:tint="@android:color/holo_red_dark" />
-
 
 
             <ImageButton
@@ -1495,7 +1409,42 @@
 
         </RelativeLayout>
 
-    </LinearLayout>
+        <FrameLayout
+            android:id="@+id/frame_activity_states"
+            android:background="@android:color/transparent"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <StackView
+                android:id="@+id/stack_view_activitystates"
+                android:padding="0dp"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:loopViews="true"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/empty_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/imgbtn_close_activities"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:elevation="10dp"
+                android:background="@android:color/transparent"
+                android:src="@android:drawable/ic_notification_clear_all"
+                android:tint="@android:color/holo_red_dark"
+                tools:ignore="UseAppTint"
+                android:visibility="gone" />
+
+        </FrameLayout>
+
+    </FrameLayout>
 
 
     <RelativeLayout
