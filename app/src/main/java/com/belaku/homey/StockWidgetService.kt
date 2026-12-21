@@ -39,11 +39,10 @@ class StockRemoteViewsFactory(private val context: Context) : RemoteViewsService
                 e.printStackTrace()
             }
         }
-        if (stocksList.isEmpty()) {
-            stocksList.add(com.belaku.Stock("", "Add Stocks!", 0.0, 0.0))
-        } else {
-            NewAppWidget.prefetchStockLogos(context, stocksList)
-        }
+        // Always append an "Add Stocks!" card at the end so users can flip to it and add more stocks
+        stocksList.add(com.belaku.Stock("", "Add Stocks!", 0.0, 0.0))
+
+        NewAppWidget.prefetchStockLogos(context, stocksList)
     }
 
     override fun onDestroy() {
@@ -57,7 +56,10 @@ class StockRemoteViewsFactory(private val context: Context) : RemoteViewsService
         return NewAppWidget.createStockItemRemoteViews(context, stock)
     }
 
-    override fun getLoadingView(): RemoteViews? = null
+    override fun getLoadingView(): RemoteViews? {
+        val stock = com.belaku.Stock("", "Add Stocks!", 0.0, 0.0)
+        return NewAppWidget.createStockItemRemoteViews(context, stock)
+    }
     override fun getViewTypeCount(): Int = 1
     override fun getItemId(position: Int): Long = position.toLong()
     override fun hasStableIds(): Boolean = false

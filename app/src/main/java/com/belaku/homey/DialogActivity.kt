@@ -945,6 +945,20 @@ class DialogActivity : AppCompatActivity() {
                                                     "Current $symbol Price: $${response.c}"
                                                 )
 
+                                                if (listStocks.isEmpty()) {
+                                                    val jsonCurrent = sharedPreferences.getString("listStocks", "")
+                                                    if (!jsonCurrent.isNullOrEmpty()) {
+                                                        try {
+                                                            val type = object : com.google.gson.reflect.TypeToken<ArrayList<Stock>>() {}.type
+                                                            val parsed: ArrayList<Stock>? = Gson().fromJson(jsonCurrent, type)
+                                                            if (parsed != null) {
+                                                                listStocks = ArrayList(parsed.filterNotNull())
+                                                            }
+                                                        } catch (_: Exception) {}
+                                                    }
+                                                }
+
+                                                listStocks.removeAll { it.symbol == symbol }
                                                 listStocks.add(
                                                     Stock(
                                                         symbol,
@@ -1265,16 +1279,18 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private fun updateWidget() {
+        NewAppWidget.ensureStacks(applicationContext)
         val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
         val ids = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, NewAppWidget::class.java))
+        if (ids.isNotEmpty() && NewAppWidget.remoteViews != null) {
+            appWidgetManager.updateAppWidget(ids, NewAppWidget.remoteViews)
+            appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
+        }
         val intent = Intent(applicationContext, NewAppWidget::class.java).apply {
             action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
         }
         sendBroadcast(intent)
-        if (ids.isNotEmpty()) {
-            appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
-        }
     }
 
     private fun getAppNameFromPkg(context: Context, packageName: String?): String {

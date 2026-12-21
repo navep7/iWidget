@@ -25,6 +25,7 @@ class SpeedService : Service() {
 
     private lateinit var fusedLocationClient: FusedLocationProviderClient
     private lateinit var locationCallback: LocationCallback
+    private var lastLocation: Location? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -33,9 +34,9 @@ class SpeedService : Service() {
         makeToast(applicationContext, "⚡")
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
 
-        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 10000L)
-            .setMinUpdateIntervalMillis(5000L)
-            .setMinUpdateDistanceMeters(5f)
+        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
+            .setMinUpdateIntervalMillis(3000L)
+            .setMinUpdateDistanceMeters(3f)
             .build()
 
         locationCallback = object : LocationCallback() {
@@ -63,7 +64,20 @@ class SpeedService : Service() {
     }
 
     private fun onLocationChanged(location: Location) {
-        val speedKmh = if (location.hasSpeed()) (location.speed * 3.6).toInt() else 0
+        val speedKmh = if (location.hasSpeed() && location.speed > 0f) {
+            (location.speed * 3.6).toInt()
+        } else {
+            val prev = lastLocation
+            if (prev != null && location.time > prev.time) {
+                val distanceMeters = location.distanceTo(prev)
+                val timeSeconds = (location.time - prev.time) / 1000.0
+                if (timeSeconds > 0) {
+                    val speedMps = distanceMeters / timeSeconds
+                    (speedMps * 3.6).toInt()
+                } else 0
+            } else 0
+        }
+        lastLocation = location
         updateSpeed(speedKmh)
     }
 

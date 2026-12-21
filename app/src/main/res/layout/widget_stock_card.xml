@@ -4,8 +4,6 @@
     android:id="@+id/ll_stock_item"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingStart="4dp"
-    android:paddingEnd="4dp"
     android:paddingTop="3dp"
     android:paddingBottom="6dp">
 
@@ -22,8 +20,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:gravity="center"
-            android:padding="6dp">
+            android:gravity="center">
 
             <!-- Row 1: Stock Name -->
             <TextView

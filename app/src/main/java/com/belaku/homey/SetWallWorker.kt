@@ -284,8 +284,11 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
 
             ensureDimensions(wallWorkerContext)
 
-            val targetWidth = screenWidth
-            val targetHeight = screenHeight
+            val sysMinW = try { wm.desiredMinimumWidth } catch (_: Exception) { 0 }
+            val sysMinH = try { wm.desiredMinimumHeight } catch (_: Exception) { 0 }
+
+            val targetWidth = if (sysMinW > 0) sysMinW else screenWidth * 2
+            val targetHeight = if (sysMinH > 0) sysMinH else screenHeight
 
             greeting(wallWorkerContext)
 

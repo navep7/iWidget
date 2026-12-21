@@ -43,8 +43,6 @@ import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.CountDownTimer
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -60,7 +58,6 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.widget.Toast
 import android.view.LayoutInflater
-import android.view.PixelCopy
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowMetrics
@@ -127,11 +124,9 @@ import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import androidx.core.content.edit
-import androidx.core.graphics.drawable.toBitmap
 import com.belaku.AppPrediction
 import com.belaku.getCachedAppIcon
 import com.belaku.getPredictedAppsForCurrentTimeWindow
-import com.belaku.homey.MainActivity.Companion.predictedApps
 import com.belaku.homey.StepsService.Companion.ismLatLngInitialized
 
 data class CalorieSummary(
@@ -342,6 +337,7 @@ class NewAppWidget : AppWidgetProvider() {
                 appWidM.updateAppWidget(appWidgetId, remoteViews)
             }
             appWidM.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_stocks)
+            appWidM.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_activitystates)
         } catch (e: Exception) {
             // Never let an exception escape a BroadcastReceiver callback: it kills the host process.
             Log.e(TAG, "onUpdate failed", e)
@@ -731,14 +727,14 @@ class NewAppWidget : AppWidgetProvider() {
         remoteViews?.setOnClickPendingIntent(R.id.rl_menu, menuPendingIntent)
 
 
-        remoteViews?.setOnClickPendingIntent(R.id.imgbtn_info_steps, PendingIntent.getActivity(
+        remoteViews?.setOnClickPendingIntent(R.id.imgv_act_info, PendingIntent.getActivity(
             context, 56,
             Intent(context, DialogActivity::class.java).putExtra("DialogIntent", "WALKING"),
             PendingIntent.FLAG_IMMUTABLE
         )
         )
 
-        remoteViews?.setOnClickPendingIntent(R.id.imgbtn_info_speed, PendingIntent.getActivity(
+        remoteViews?.setOnClickPendingIntent(R.id.imgv_act_info, PendingIntent.getActivity(
             context, 58,
             Intent(context, DialogActivity::class.java).putExtra("DialogIntent", "SPEED"),
             PendingIntent.FLAG_IMMUTABLE
@@ -1030,23 +1026,20 @@ class NewAppWidget : AppWidgetProvider() {
         val dRun = sharedPreferences.getLong(dayKey + "_run_duration", 0L)
         val dCycle = sharedPreferences.getLong(dayKey + "_cycle_duration", 0L)
 
-        val walkChrActive = sharedPreferences.getLong("walkChr", 0L)
-        val walkBase = if (walkChrActive != 0L) walkChrActive else SystemClock.elapsedRealtime() - dWalk
-
-        val runChrActive = sharedPreferences.getLong("runChr", 0L)
-        val runBase = if (runChrActive != 0L) runChrActive else SystemClock.elapsedRealtime() - dRun
-
-        val cycleChrActive = sharedPreferences.getLong("cycleChr", 0L)
-        val cycleBase = if (cycleChrActive != 0L) cycleChrActive else SystemClock.elapsedRealtime() - dCycle
-
-        val durationWalkStr = formatDuration(SystemClock.elapsedRealtime() - walkBase).split(" ")
-        val durationRunStr = formatDuration(SystemClock.elapsedRealtime() - runBase).split(" ")
-        val durationCycleStr = formatDuration(SystemClock.elapsedRealtime() - cycleBase).split(" ")
-
-
         val isWalk = presentActivityState == "WALKING"
         val isRun = presentActivityState == "RUNNING"
         val isCycle = presentActivityState == "CYCLING"
+        val isStill = presentActivityState == "STILL"
+        val isTravel = presentActivityState == "TRAVEL"
+
+        val walkChrActive = sharedPreferences.getLong("walkChr", 0L)
+        val walkBase = getSafeChronometerBase(walkChrActive, dWalk, isWalk)
+
+        val runChrActive = sharedPreferences.getLong("runChr", 0L)
+        val runBase = getSafeChronometerBase(runChrActive, dRun, isRun)
+
+        val cycleChrActive = sharedPreferences.getLong("cycleChr", 0L)
+        val cycleBase = getSafeChronometerBase(cycleChrActive, dCycle, isCycle)
 
         remoteViews?.setViewVisibility(R.id.walk_chronometer, if (isWalk) View.VISIBLE else View.GONE)
         if (isWalk) remoteViews?.setChronometer(R.id.walk_chronometer, walkBase, null, true)
@@ -1099,18 +1092,14 @@ class NewAppWidget : AppWidgetProvider() {
 
         if (presentActivityState == "STILL") {
 
-            var baseTime = stillChrActive
-            if (baseTime == 0L) {
-                baseTime = SystemClock.elapsedRealtime()
-                sharedPreferencesEditor.putLong("stillChr", baseTime).apply()
-            }
+            val baseTime = getSafeChronometerBase(stillChrActive, 0L, true)
             remoteViews?.setViewVisibility(R.id.still_chronometer, View.VISIBLE)
             remoteViews?.setChronometer(R.id.still_chronometer, baseTime, null, true)
 
             remoteViews?.setViewVisibility(R.id.tx_active_duration, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
-            remoteViews?.setViewVisibility(R.id.imgbtn_info_steps, View.VISIBLE)
-            remoteViews?.setViewVisibility(R.id.imgbtn_info_speed, View.VISIBLE)
+            remoteViews?.setViewVisibility(R.id.imgv_act_info, View.VISIBLE)
+            remoteViews?.setViewVisibility(R.id.imgv_act_info, View.VISIBLE)
 
             remoteViews?.setTextViewText(R.id.tx_act_count, sharedPreferences.getInt("waterCountToday", 0).toString() + "\uD800\uDCEF" )
             remoteViews?.setImageViewResource(R.id.imgv_activity_state, R.drawable.still)
@@ -1138,8 +1127,7 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setViewVisibility(R.id.still_chronometer, View.INVISIBLE)
             remoteViews?.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
 
-            remoteViews?.setViewVisibility(R.id.imgbtn_info_speed, View.VISIBLE)
-            remoteViews?.setViewVisibility(R.id.imgbtn_info_steps, View.INVISIBLE)
+
 
          //   remoteViews?.setTextViewText(R.id.rl_tx_walking_, presentActivityState)
             // Text colors set universally above
@@ -1152,19 +1140,15 @@ class NewAppWidget : AppWidgetProvider() {
 
         } else if (presentActivityState == "TRAVEL") {
 
-            var baseTime = sharedPreferences.getLong("speedChr", 0L)
-            if (baseTime == 0L) {
-                baseTime = SystemClock.elapsedRealtime()
-                sharedPreferencesEditor.putLong("speedChr", baseTime).apply()
-            }
+            val speedChrActive = sharedPreferences.getLong("speedChr", 0L)
+            val baseTime = getSafeChronometerBase(speedChrActive, 0L, true)
             remoteViews?.setViewVisibility(R.id.speed_chronometer, View.VISIBLE)
             remoteViews?.setChronometer(R.id.speed_chronometer, baseTime, null, true)
 
             remoteViews?.setViewVisibility(R.id.tx_active_duration, View.VISIBLE)
             remoteViews?.setChronometer(R.id.still_chronometer, SystemClock.elapsedRealtime(), null, false)
             remoteViews?.setViewVisibility(R.id.still_chronometer, View.INVISIBLE)
-            remoteViews?.setViewVisibility(R.id.imgbtn_info_steps, View.VISIBLE)
-            remoteViews?.setViewVisibility(R.id.imgbtn_info_speed, View.INVISIBLE)
+
 
             remoteViews?.setImageViewResource(R.id.imgv_activity_state, R.drawable.in_a_vehicle)
             remoteViews?.setTextViewText(R.id.tx_act_count, sharedPreferences.getInt("current_speed", 0).toString())
@@ -1537,7 +1521,7 @@ class NewAppWidget : AppWidgetProvider() {
             glassPanelIds.forEach { panelId ->
                 remoteViews?.setInt(panelId, "setBackgroundResource", glassBackground)
             }
-            remoteViews?.setInt(R.id.stack_view_stocks, "setBackgroundResource", android.R.color.transparent)
+            remoteViews?.setInt(R.id.stack_view_stocks, "setBackgroundColor", Color.TRANSPARENT)
             if (isWallpaperDark) {
                 remoteViews?.setTextColor(R.id.tx_place, Color.WHITE)
                 remoteViews?.setTextColor(R.id.tx_weather, Color.WHITE)
@@ -1906,7 +1890,14 @@ class NewAppWidget : AppWidgetProvider() {
 
                 "ACTION_UPDATE_SPEED" -> {
                     val speed = intent.getDoubleExtra("EXTRA_SPEED", 0.0)
-                    speedReading = Math.round(speed).toString()
+                    val speedInt = Math.round(speed).toInt()
+                    speedReading = speedInt.toString()
+                    if (isSharedPreferencesInitialized()) {
+                        sharedPreferencesEditor.putInt("current_speed", speedInt).apply()
+                    }
+                    if (isAppWidMInitialized() && isAppWidgetIdsInitialized()) {
+                        appWidM.notifyAppWidgetViewDataChanged(i_appWidgetIds, R.id.stack_view_activitystates)
+                    }
                 }
             }
 
@@ -1947,6 +1938,63 @@ class NewAppWidget : AppWidgetProvider() {
                     widgetContext.startActivity(dialogIntent)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to launch DialogActivity from stock click", e)
+                }
+            }
+
+            "ACTION_ACTIVITY_STACK_CLICK", "5053" -> {
+                val clickType = intent.getStringExtra("click_type") ?: "CARD_CLICK"
+                val position = intent.getIntExtra("position", -1)
+
+                when (clickType) {
+                    "STEPS_INFO" -> {
+                        val dialogIntent = Intent(widgetContext, DialogActivity::class.java).apply {
+                            putExtra("DialogIntent", "stepsInfo")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        try {
+                            widgetContext.startActivity(dialogIntent)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to launch stepsInfo dialog from stack click", e)
+                        }
+                    }
+                    "SPEED_INFO" -> {
+                        val dialogIntent = Intent(widgetContext, DialogActivity::class.java).apply {
+                            putExtra("DialogIntent", "SPEED")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        try {
+                            widgetContext.startActivity(dialogIntent)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to launch SPEED dialog from stack click", e)
+                        }
+                    }
+                    "WATER_INCREMENT" -> {
+                        val currentCount = sharedPreferences.getInt("waterCountToday", 0)
+                        sharedPreferencesEditor.putInt("waterCountToday", currentCount + 1).apply()
+                        makeToast(widgetContext, "💧 Water added: ${currentCount + 1}")
+                        setUI()
+                        remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
+                        if (isAppWidgetIdsInitialized()) {
+                            appWidM.notifyAppWidgetViewDataChanged(i_appWidgetIds, R.id.stack_view_activitystates)
+                        }
+                    }
+                    else -> {
+                        val dialogType = when (position) {
+                            0 -> "waterCountInfo"
+                            1 -> "stepsInfo"
+                            2 -> "SPEED"
+                            else -> "activitiesInfo"
+                        }
+                        val dialogIntent = Intent(widgetContext, DialogActivity::class.java).apply {
+                            putExtra("DialogIntent", dialogType)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        try {
+                            widgetContext.startActivity(dialogIntent)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to launch activity dialog from stack click", e)
+                        }
+                    }
                 }
             }
 
@@ -2111,33 +2159,32 @@ class NewAppWidget : AppWidgetProvider() {
                 if (isMyServiceRunning(widgetContext, SpeedService::class.java)) {
                     if (widgetContext.stopService(Intent(widgetContext, SpeedService::class.java))) {
                         makeToast(widgetContext, "  ⃠  ")
-                        remoteViews?.setChronometer(R.id.speed_chronometer, 0L, null, false)
-                        remoteViews?.setViewVisibility(R.id.tx_speed, View.INVISIBLE)
-                        remoteViews?.setViewVisibility(R.id.tx_max_speed, View.INVISIBLE)
-                        remoteViews?.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
+                        presentActivityState = "STILL"
+                        if (isSharedPreferencesInitialized()) {
+                            sharedPreferencesEditor.putString("presentActivityState", "STILL").putInt("current_speed", 0).apply()
+                        }
                     }
                 } else {
                     val baseTime = SystemClock.elapsedRealtime()
-                    remoteViews?.setChronometer(R.id.speed_chronometer, baseTime, null, true)
-                    remoteViews?.setViewVisibility(R.id.tx_speed, View.VISIBLE)
-                    remoteViews?.setViewVisibility(R.id.tx_max_speed, View.VISIBLE)
-                    remoteViews?.setViewVisibility(R.id.speed_chronometer, View.VISIBLE)
-                    remoteViews?.setTextViewText(R.id.tx_max_speed, "MAX")
+                    presentActivityState = "TRAVEL"
                     if (isSharedPreferencesInitialized()) {
-                        sharedPreferencesEditor.putInt("maxSpeedToday", 0).apply()
+                        sharedPreferencesEditor.putString("presentActivityState", "TRAVEL")
+                            .putLong("speedChr", baseTime)
+                            .putLong("speed_trip_start_time", baseTime)
+                            .apply()
                     }
                     try {
-                        // Throws ForegroundServiceStartNotAllowedException on Android 12+ when
-                        // the app is not allowed to start a foreground service from background.
                         widgetContext.startForegroundService(Intent(widgetContext, SpeedService::class.java))
                     } catch (e: Exception) {
                         Log.e(TAG, "startForegroundService(SpeedService) failed", e)
-                        // Roll the UI back so it does not claim a trip is being tracked.
-                        remoteViews?.setChronometer(R.id.speed_chronometer, 0L, null, false)
-                        remoteViews?.setViewVisibility(R.id.tx_speed, View.INVISIBLE)
-                        remoteViews?.setViewVisibility(R.id.tx_max_speed, View.INVISIBLE)
-                        remoteViews?.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
                     }
+                }
+                ensureRemoteViews(widgetContext)
+                getScreenDimens()
+                setUI()
+                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
+                if (isAppWidgetIdsInitialized()) {
+                    appWidM.notifyAppWidgetViewDataChanged(i_appWidgetIds, R.id.stack_view_activitystates)
                 }
             }
             GET_WEATHER -> {
@@ -2705,6 +2752,31 @@ class NewAppWidget : AppWidgetProvider() {
     }
 
     companion object {
+
+        fun getSafeChronometerBase(storedBase: Long, accumulatedDuration: Long, isActive: Boolean): Long {
+            val now = SystemClock.elapsedRealtime()
+            val safeAccumulated = accumulatedDuration.coerceAtLeast(0L)
+            if (isActive) {
+                if (storedBase in 1..now && (now - storedBase) <= 86400000L) {
+                    return storedBase
+                }
+                return (now - safeAccumulated).coerceAtMost(now)
+            } else {
+                return (now - safeAccumulated).coerceAtMost(now)
+            }
+        }
+
+        fun formatDuration(millis: Long): String {
+            val safeMillis = millis.coerceAtLeast(0L)
+            val seconds = (safeMillis / 1000) % 60
+            val minutes = (safeMillis / (1000 * 60)) % 60
+            val hours = (safeMillis / (1000 * 60 * 60))
+            return if (hours > 0) {
+                String.format("%02dh %02dm", hours, minutes)
+            } else {
+                String.format("%02dm %02ds", minutes, seconds)
+            }
+        }
 
         var cachedStreetBitmap: Bitmap? = null
         var cachedMapBitmap: Bitmap? = null
@@ -3286,65 +3358,43 @@ class NewAppWidget : AppWidgetProvider() {
         }
 
         fun ensureStacks(widgetContext: Context) {
-            val items = listOf("STILL", "ACTIVE", "TRAVEL")
-
             if (remoteViews == null) {
                 remoteViews = RemoteViews(widgetContext.packageName, R.layout.new_app_widget)
             }
 
-            val widgetId = if (isAppWidgetIdsInitialized()) i_appWidgetIds[0] else AppWidgetManager.INVALID_APPWIDGET_ID
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val builder = RemoteViews.RemoteCollectionItems.Builder()
-                items.forEachIndexed { position, text ->
-                    val itemView = createItemRemoteViews(widgetContext, position, text)
-                    builder.addItem(position.toLong(), itemView)
-                }
-                val collectionItems = builder
-                    .setHasStableIds(true)
-                    .setViewTypeCount(1)
-                    .build()
-
-                remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, collectionItems)
+            val appWidgetManager = AppWidgetManager.getInstance(widgetContext)
+            val appWidgetIds = if (isAppWidgetIdsInitialized() && i_appWidgetIds.isNotEmpty()) {
+                i_appWidgetIds
             } else {
-                val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                    data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
-                }
-                remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
-                val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
-                    action = "5053"
-                }
-                val clickPendingIntent = PendingIntent.getBroadcast(
-                    widgetContext,
-                    10101,
-                    clickIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-                )
-                remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
+                appWidgetManager.getAppWidgetIds(ComponentName(widgetContext, NewAppWidget::class.java))
             }
+            val widgetId = appWidgetIds.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
-            // Bind Stock Stack View separately
+            val showActivities = sharedPreferences.getBoolean("activitiesORcontrols", false)
+            remoteViews?.setViewVisibility(R.id.frame_activity_states, if (showActivities) View.VISIBLE else View.GONE)
+            remoteViews?.setViewVisibility(R.id.stack_view_activitystates, if (showActivities) View.VISIBLE else View.GONE)
+
+            val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                data = Uri.parse("content://com.belaku.homey.stackwidget/widget/$widgetId")
+            }
+            remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
+            val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                action = "ACTION_ACTIVITY_STACK_CLICK"
+            }
+            val clickPendingIntent = PendingIntent.getBroadcast(
+                widgetContext,
+                10101,
+                clickIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
+
+            // Bind Stock Stack View (always visible in middle column)
             val jsonStocks = sharedPreferences.getString("listStocks", "")
-            val stockList = mutableListOf<com.belaku.Stock>()
-            if (!jsonStocks.isNullOrEmpty()) {
-                try {
-                    val type = object : TypeToken<ArrayList<com.belaku.Stock>>() {}.type
-                    val parsed: ArrayList<com.belaku.Stock>? = Gson().fromJson(jsonStocks, type)
-                    if (parsed != null) {
-                        stockList.addAll(parsed.filterNotNull())
-                    }
-                } catch (e: Exception) {
-                    Log.e("NewAppWidget", "Error parsing listStocks in ensureStacks", e)
-                }
-            }
-            if (stockList.isEmpty()) {
-                stockList.add(com.belaku.Stock("", "Add Stocks", 0.0, 0.0))
-            }
-
             val stockServiceIntent = Intent(widgetContext, StockWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId")
+                data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId/${jsonStocks.hashCode()}")
             }
             remoteViews?.setViewVisibility(R.id.stack_view_stocks, View.VISIBLE)
             remoteViews?.setRemoteAdapter(R.id.stack_view_stocks, stockServiceIntent)
@@ -3360,14 +3410,9 @@ class NewAppWidget : AppWidgetProvider() {
             )
             remoteViews?.setPendingIntentTemplate(R.id.stack_view_stocks, stockClickPendingIntent)
 
-            val appWidgetManager = AppWidgetManager.getInstance(widgetContext)
-            val appWidgetIds = if (isAppWidgetIdsInitialized() && i_appWidgetIds.isNotEmpty()) {
-                i_appWidgetIds
-            } else {
-                appWidgetManager.getAppWidgetIds(ComponentName(widgetContext, NewAppWidget::class.java))
-            }
             if (appWidgetIds.isNotEmpty()) {
                 appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_stocks)
+                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_activitystates)
             }
         }
 
@@ -3377,30 +3422,154 @@ class NewAppWidget : AppWidgetProvider() {
             text: String
         ): RemoteViews {
             val rv = RemoteViews(context.packageName, R.layout.widget_stack_item)
-          //  rv.setTextViewText(R.id.widget_item_text, text)
+            val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
+            val dayKey = LocalDate.now().dayOfWeek.name.toUpperCase()
+            val presentActivityState = prefs.getString("presentActivityState", "")?.ifBlank { "STILL" } ?: "STILL"
 
-            // Position-based visibility
+            val cardFillInIntent = Intent().apply {
+                putExtra("click_type", "CARD_CLICK")
+                putExtra("position", position)
+            }
+            rv.setOnClickFillInIntent(R.id.rl_card_root, cardFillInIntent)
+
             if (position == 0) {
-                rv.setTextViewText(R.id.tv_card_title, "STILL!")
+                // STILL CARD
+                rv.setTextViewText(R.id.tx_act_name, "STILL!")
                 rv.setViewVisibility(R.id.rl_still, View.VISIBLE)
                 rv.setViewVisibility(R.id.rl_active, View.GONE)
                 rv.setViewVisibility(R.id.rl_speed, View.GONE)
+
+                val waterCount = prefs.getInt("waterCountToday", 0)
+                rv.setTextViewText(R.id.tx_water_count, waterCount.toString())
+
+                val stillChrActive = prefs.getLong("stillChr", 0L)
+                val isStill = presentActivityState == "STILL"
+                val stillBase = getSafeChronometerBase(stillChrActive, 0L, isStill)
+
+                if (isStill) {
+                    rv.setChronometer(R.id.still_chronometer, stillBase, null, true)
+                } else {
+                    rv.setChronometer(R.id.still_chronometer, SystemClock.elapsedRealtime(), null, false)
+                }
+
+                val storedStillDuration = prefs.getLong("still_duration_noon", 0L)
+                val currentStillSession = if (isStill && stillChrActive != 0L) {
+                    SystemClock.elapsedRealtime() - stillBase
+                } else 0L
+                val totalStillToday = storedStillDuration + currentStillSession
+                rv.setTextViewText(R.id.tx_still_day_duration, "Still Today: " + formatDuration(totalStillToday))
+
+                val waterFillIn = Intent().apply {
+                    putExtra("click_type", "WATER_INCREMENT")
+                    putExtra("position", 0)
+                }
+                rv.setOnClickFillInIntent(R.id.rl_water_reminder, waterFillIn)
+                rv.setOnClickFillInIntent(R.id.imgv_water_glass, waterFillIn)
+
             } else if (position == 1) {
-                rv.setTextViewText(R.id.tv_card_title, "ACTIVE!")
+                // ACTIVE CARD
+                rv.setTextViewText(R.id.tx_act_name, "ACTIVE!")
                 rv.setViewVisibility(R.id.rl_still, View.GONE)
                 rv.setViewVisibility(R.id.rl_active, View.VISIBLE)
                 rv.setViewVisibility(R.id.rl_speed, View.GONE)
+
+                val stepsToday = prefs.getInt(dayKey, 0)
+                rv.setTextViewText(R.id.rl_tx_steps, stepsToday.toString())
+                rv.setTextViewText(R.id.rl_tx_steps_in_km, " ~ " + String.format(Locale.getDefault(), "%.1f", (stepsToday * 74f) / 100000f))
+
+                val weightKg = prefs.getInt("userWeightKg", 70).toDouble()
+                val heightCm = prefs.getInt("userHeightCm", 170).toDouble()
+                rv.setTextViewText(R.id.rl_tx_cals, calculateCaloriesFromSteps(stepsToday, weightKg, heightCm).toInt().toString())
+
+                val dWalk = prefs.getLong("${dayKey}_walk_duration", 0L)
+                val dRun = prefs.getLong("${dayKey}_run_duration", 0L)
+                val dCycle = prefs.getLong("${dayKey}_cycle_duration", 0L)
+
+                val isWalk = presentActivityState == "WALKING"
+                val isRun = presentActivityState == "RUNNING"
+                val isCycle = presentActivityState == "CYCLING"
+
+                val walkChrActive = prefs.getLong("walkChr", 0L)
+                val runChrActive = prefs.getLong("runChr", 0L)
+                val cycleChrActive = prefs.getLong("cycleChr", 0L)
+
+                val walkBase = getSafeChronometerBase(walkChrActive, dWalk, isWalk)
+                val runBase = getSafeChronometerBase(runChrActive, dRun, isRun)
+                val cycleBase = getSafeChronometerBase(cycleChrActive, dCycle, isCycle)
+
+                if (isWalk) {
+                    rv.setChronometer(R.id.walk_chronometer, walkBase, null, true)
+                } else {
+                    rv.setTextViewText(R.id.walk_chronometer, formatDuration(dWalk))
+                }
+
+                if (isRun) {
+                    rv.setChronometer(R.id.run_chronometer, runBase, null, true)
+                } else {
+                    rv.setTextViewText(R.id.run_chronometer, formatDuration(dRun))
+                }
+
+                if (isCycle) {
+                    rv.setChronometer(R.id.cycle_chronometer, cycleBase, null, true)
+                } else {
+                    rv.setTextViewText(R.id.cycle_chronometer, formatDuration(dCycle))
+                }
+
+                val redColor = android.graphics.Color.RED
+                val whiteColor = android.graphics.Color.WHITE
+                rv.setTextColor(R.id.tx_label_walk, if (isWalk) redColor else whiteColor)
+                rv.setTextColor(R.id.tx_label_run, if (isRun) redColor else whiteColor)
+                rv.setTextColor(R.id.tx_label_cycle, if (isCycle) redColor else whiteColor)
+
+                val activeDurationMillis = when (presentActivityState) {
+                    "WALKING" -> SystemClock.elapsedRealtime() - walkBase
+                    "RUNNING" -> SystemClock.elapsedRealtime() - runBase
+                    "CYCLING" -> SystemClock.elapsedRealtime() - cycleBase
+                    else -> dWalk + dRun + dCycle
+                }
+                rv.setTextViewText(R.id.tx_active_duration, "Active : " + formatDuration(activeDurationMillis))
+
+                val stepsFillIn = Intent().apply {
+                    putExtra("click_type", "STEPS_INFO")
+                    putExtra("position", 1)
+                }
+                rv.setOnClickFillInIntent(R.id.imgv_act_info, stepsFillIn)
+
             } else if (position == 2) {
-                rv.setTextViewText(R.id.tv_card_title, "TRAVEL")
+                // TRAVEL CARD
+                rv.setTextViewText(R.id.tx_act_name, "TRAVEL")
                 rv.setViewVisibility(R.id.rl_still, View.GONE)
                 rv.setViewVisibility(R.id.rl_active, View.GONE)
                 rv.setViewVisibility(R.id.rl_speed, View.VISIBLE)
-            }
 
-        /*    val fillInIntent = Intent().apply {
-                putExtra(EXTRA_ITEM_TEXT, text)
+                val currentSpeed = prefs.getInt("current_speed", 0)
+                val maxSpeed = prefs.getInt("maxSpeedToday", 0)
+                val isTravel = presentActivityState == "TRAVEL"
+                val speedChrActive = prefs.getLong("speedChr", 0L)
+                val speedBase = getSafeChronometerBase(speedChrActive, 0L, isTravel)
+
+                var durationMillisTravel = prefs.getLong("${dayKey}_travel_duration", 0L)
+                if (isTravel && speedBase != 0L) {
+                    durationMillisTravel += (SystemClock.elapsedRealtime() - speedBase)
+                }
+
+                rv.setTextViewText(R.id.tx_speed, currentSpeed.toString())
+                rv.setTextViewText(R.id.tx_max_speed, if (maxSpeed > 0) maxSpeed.toString() else "MAX")
+                if (isTravel) {
+                    rv.setViewVisibility(R.id.speed_chronometer, View.VISIBLE)
+                    rv.setChronometer(R.id.speed_chronometer, speedBase, null, true)
+                } else {
+                    rv.setTextViewText(R.id.speed_chronometer, formatDuration(durationMillisTravel))
+                    rv.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
+                }
+                rv.setTextViewText(R.id.tx_active_speed_duration, "Active : " + formatDuration(durationMillisTravel))
+
+                val speedFillIn = Intent().apply {
+                    putExtra("click_type", "SPEED_INFO")
+                    putExtra("position", 2)
+                }
+                rv.setOnClickFillInIntent(R.id.imgv_act_info, speedFillIn)
             }
-            rv.setOnClickFillInIntent(R.id.widget_item_container, fillInIntent)*/
 
             return rv
         }
