@@ -833,6 +833,7 @@
         android:layout_below="@+id/rl_clocks"
         android:layout_marginTop="@dimen/padding_5"
         android:layout_alignParentEnd="true"
+        android:visibility="visible"
         android:orientation="vertical">
 
 
@@ -852,6 +853,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:loopViews="true"
+            android:visibility="visible"
             />
 
         <ImageView

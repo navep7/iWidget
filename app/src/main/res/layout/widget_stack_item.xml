@@ -60,6 +60,7 @@
                 android:layout_width="@dimen/padding_30"
                 android:layout_height="@dimen/padding_30"
                 android:scaleType="fitCenter"
+                android:tint="@android:color/white"
                 android:src="@drawable/water_reminder"
                 android:contentDescription="@null" />
 

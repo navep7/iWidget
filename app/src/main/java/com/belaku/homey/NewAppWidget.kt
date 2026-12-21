@@ -1302,32 +1302,8 @@ class NewAppWidget : AppWidgetProvider() {
 
         updatePermissionHints(widgetContext, remoteViews!!)
 
-        val jsonStocks = sharedPreferences.getString("listStocks", "")
-        if (!jsonStocks.isNullOrEmpty()) {
-            try {
-                val type = object : TypeToken<ArrayList<com.belaku.Stock>>() {}.type
-                val stocks: ArrayList<com.belaku.Stock> = Gson().fromJson(jsonStocks, type)
-                val selectedSymbol = sharedPreferences.getString("selectedStockSymbol", "")
-                val selectedStock = stocks.find { it.symbol == selectedSymbol } ?: stocks.lastOrNull()
-                if (selectedStock != null) {
-                    remoteViews?.setTextViewText(R.id.tx_stockname, selectedStock.sname)
-                    remoteViews?.setTextViewText(R.id.tx_stockprice, selectedStock.s_cprice.toString().split(".")[0] + " $")
-                    if (selectedStock.s_cprice > selectedStock.s_pprice)
-                        remoteViews?.setImageViewResource(R.id.imgbtn_stock, android.R.drawable.arrow_up_float)
-                    else remoteViews?.setImageViewResource(R.id.imgbtn_stock, android.R.drawable.arrow_down_float)
-                } else {
-                    remoteViews?.setTextViewText(R.id.tx_stockname, "Stocks!")
-                    remoteViews?.setTextViewText(R.id.tx_stockprice, "")
-                    remoteViews?.setViewVisibility(R.id.imgbtn_stock, View.INVISIBLE)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error loading stocks in widget", e)
-            }
-        } else {
-            remoteViews?.setTextViewText(R.id.tx_stockname, "Stocks!")
-            remoteViews?.setTextViewText(R.id.tx_stockprice, "")
-            remoteViews?.setViewVisibility(R.id.imgbtn_stock, View.INVISIBLE)
-        }
+        remoteViews?.setViewVisibility(R.id.ll_right, View.VISIBLE)
+        remoteViews?.setViewVisibility(R.id.stack_view_stocks, View.VISIBLE)
 
 
         setOnClickPendingIntents(widgetContext)
@@ -3390,12 +3366,12 @@ class NewAppWidget : AppWidgetProvider() {
             )
             remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
 
-            // Bind Stock Stack View (always visible in middle column)
-            val jsonStocks = sharedPreferences.getString("listStocks", "")
+            // Bind Stock Stack View (always visible in right column)
             val stockServiceIntent = Intent(widgetContext, StockWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId/${jsonStocks.hashCode()}")
+                data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId")
             }
+            remoteViews?.setViewVisibility(R.id.ll_right, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.stack_view_stocks, View.VISIBLE)
             remoteViews?.setRemoteAdapter(R.id.stack_view_stocks, stockServiceIntent)
 

@@ -945,6 +945,7 @@ class DialogActivity : AppCompatActivity() {
                                                     "Current $symbol Price: $${response.c}"
                                                 )
 
+                                                ensurePrefs()
                                                 if (listStocks.isEmpty()) {
                                                     val jsonCurrent = sharedPreferences.getString("listStocks", "")
                                                     if (!jsonCurrent.isNullOrEmpty()) {
@@ -1762,16 +1763,17 @@ class DialogActivity : AppCompatActivity() {
                     sharedPreferencesEditor.putString("listStocks", Gson().toJson(listStocks)).commit()
 
                     withContext(Dispatchers.Main) {
+                        NewAppWidget.ensureStacks(context)
                         val appWidgetManager = AppWidgetManager.getInstance(context)
                         val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, NewAppWidget::class.java))
+                        if (ids.isNotEmpty()) {
+                            appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
+                        }
                         val intent = Intent(context, NewAppWidget::class.java).apply {
                             action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
                             putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
                         }
                         context.sendBroadcast(intent)
-                        if (ids.isNotEmpty()) {
-                            appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
-                        }
                         onComplete?.invoke()
                     }
                 } catch (e: Exception) {
