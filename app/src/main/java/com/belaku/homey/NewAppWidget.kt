@@ -1096,6 +1096,7 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setViewVisibility(R.id.still_chronometer, View.VISIBLE)
             remoteViews?.setChronometer(R.id.still_chronometer, baseTime, null, true)
 
+            remoteViews?.setViewVisibility(R.id.tx_active_duration, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
             remoteViews?.setViewVisibility(R.id.imgv_act_info, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.imgv_act_info, View.VISIBLE)
@@ -1110,6 +1111,8 @@ class NewAppWidget : AppWidgetProvider() {
 
         } else if (presentActivityState == "WALKING" || presentActivityState == "RUNNING" || presentActivityState == "CYCLING") {
 
+
+            remoteViews?.setViewVisibility(R.id.tx_active_duration, View.GONE)
 
             var boolWalk = presentActivityState == "WALKING"
             var boolRun = presentActivityState == "RUNNING"
@@ -1142,6 +1145,7 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setViewVisibility(R.id.speed_chronometer, View.VISIBLE)
             remoteViews?.setChronometer(R.id.speed_chronometer, baseTime, null, true)
 
+            remoteViews?.setViewVisibility(R.id.tx_active_duration, View.VISIBLE)
             remoteViews?.setChronometer(R.id.still_chronometer, SystemClock.elapsedRealtime(), null, false)
             remoteViews?.setViewVisibility(R.id.still_chronometer, View.INVISIBLE)
 
@@ -1214,7 +1218,7 @@ class NewAppWidget : AppWidgetProvider() {
         if (hasStepsPermission) {
             recognizeActivityTransitions()
         }
-        val showActivityControls = hasStepsPermission && sharedPreferences.getBoolean("activitiesORcontrols", false)
+        val showActivityControls = sharedPreferences.getBoolean("activitiesORcontrols", true)
         updateActivityUi(remoteViews, showActivityControls)
 
         val spkServiceRunning = sharedPreferences.getBoolean("SPKSERVICE", false)
@@ -1275,6 +1279,7 @@ class NewAppWidget : AppWidgetProvider() {
 
         val foodCaloriesToday = getFoodCaloriesToday(widgetContext)
         val burntCalories = calculateCaloriesFromSteps(stepsToday, weightKg, heightCm).toInt()
+        remoteViews?.setTextViewText(R.id.tx_active_duration, " Inn | Out: $foodCaloriesToday | $burntCalories kcal")
 
         var durationMillisTravel = sharedPreferences.getLong(dayKey + "_travel_duration", 0L)
         val baseTimeT = sharedPreferences.getLong("speedChr", 0L)
@@ -2743,9 +2748,9 @@ class NewAppWidget : AppWidgetProvider() {
             val minutes = (safeMillis / (1000 * 60)) % 60
             val hours = (safeMillis / (1000 * 60 * 60))
             return if (hours > 0) {
-                "$hours : $minutes"
+                String.format("%02dh %02dm", hours, minutes)
             } else {
-                "$minutes : $seconds"
+                String.format("%02dm %02ds", minutes, seconds)
             }
         }
 
@@ -3341,7 +3346,7 @@ class NewAppWidget : AppWidgetProvider() {
             }
             val widgetId = appWidgetIds.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
-            val showActivities = sharedPreferences.getBoolean("activitiesORcontrols", false)
+            val showActivities = sharedPreferences.getBoolean("activitiesORcontrols", true)
             remoteViews?.setViewVisibility(R.id.rl_controls, if (showActivities) View.GONE else View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.imgbtn_close_activities, if (showActivities) View.VISIBLE else View.GONE)
             remoteViews?.setViewVisibility(R.id.frame_activity_states, if (showActivities) View.VISIBLE else View.GONE)
@@ -3407,7 +3412,7 @@ class NewAppWidget : AppWidgetProvider() {
 
             if (position == 0) {
                 // STILL CARD
-                rv.setTextViewText(R.id.tx_act_name, "STILL!")
+                rv.setTextViewText(R.id.tx_act_name, "STILL")
                 rv.setViewVisibility(R.id.rl_still, View.VISIBLE)
                 rv.setViewVisibility(R.id.rl_active, View.GONE)
                 rv.setViewVisibility(R.id.rl_speed, View.GONE)
@@ -3441,7 +3446,7 @@ class NewAppWidget : AppWidgetProvider() {
 
             } else if (position == 1) {
                 // ACTIVE CARD
-                rv.setTextViewText(R.id.tx_act_name, "ACTIVE!")
+                rv.setTextViewText(R.id.tx_act_name, "ACTIVE")
                 rv.setViewVisibility(R.id.rl_still, View.GONE)
                 rv.setViewVisibility(R.id.rl_active, View.VISIBLE)
                 rv.setViewVisibility(R.id.rl_speed, View.GONE)

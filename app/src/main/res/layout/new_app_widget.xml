@@ -882,7 +882,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:padding="@dimen/padding_5"
-            android:visibility="visible">
+            android:visibility="gone">
 
             <ImageView
                 android:id="@+id/imgbtn_g_apps"
@@ -1416,7 +1416,7 @@
             android:background="@android:color/transparent"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone">
+            android:visibility="visible">
 
             <StackView
                 android:id="@+id/stack_view_activitystates"
@@ -1424,7 +1424,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:loopViews="true"
-                android:visibility="gone" />
+                android:visibility="visible" />
 
             <TextView
                 android:id="@+id/empty_view"
@@ -1442,7 +1442,7 @@
                 android:src="@android:drawable/ic_notification_clear_all"
                 android:tint="@android:color/holo_red_dark"
                 tools:ignore="UseAppTint"
-                android:visibility="gone" />
+                android:visibility="visible" />
 
         </FrameLayout>
 
