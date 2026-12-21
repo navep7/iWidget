@@ -70,6 +70,15 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
                     }
                 }
 
+                if (detectedState == "CYCLING") {
+                    val oldState = sharedPrefs.getString("presentActivityState", "")
+                    val currentSpeed = sharedPrefs.getInt("current_speed", 0)
+                    if (oldState == "TRAVEL" || isMyServiceRunning(applicationContext, SpeedService::class.java) || currentSpeed > 3) {
+                        Log.d("ActivityTransition", "Ignoring CYCLING in TRAVEL mode (state=$oldState, speed=$currentSpeed)")
+                        return@forEach
+                    }
+                }
+
                 val oldState = sharedPrefs.getString("presentActivityState", "")
                 if (oldState == detectedState) return@forEach
 

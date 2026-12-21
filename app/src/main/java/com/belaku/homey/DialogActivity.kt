@@ -1958,6 +1958,7 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private fun showFoodHistory() {
+        setFinishOnTouchOutside(false)
         llMenu.visibility = View.GONE
         txTitle.text = "Food Calorie History"
         txTitle.visibility = View.VISIBLE
@@ -2102,6 +2103,7 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private fun analyzeFoodCalories(uri: Uri) {
+        setFinishOnTouchOutside(false)
         llMenu.visibility = View.GONE
         txTitle.text = "Food Calorie Analysis"
         txTitle.visibility = View.VISIBLE

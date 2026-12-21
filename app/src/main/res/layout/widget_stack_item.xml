@@ -9,7 +9,9 @@
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
     android:paddingTop="6dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="10dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
     <!-- Top-pinned header strip -->
     <ImageView
@@ -25,7 +27,7 @@
 
     <TextView
         android:id="@+id/tx_act_name"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_toEndOf="@id/imgv_act_info"
         android:layout_alignParentTop="true"
@@ -36,7 +38,25 @@
         android:textColor="#FFFFFF"
         android:textSize="12sp"
         android:textStyle="bold"
+        android:elevation="8dp"
         tools:ignore="HardcodedText" />
+
+    <TextView
+        android:id="@+id/tx_duration"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_toEndOf="@id/tx_act_name"
+        android:layout_alignParentTop="true"
+        android:layout_marginStart="6dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Duration"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:elevation="8dp"
+        tools:ignore="HardcodedText"/>
+
 
     <!-- STILL CARD -->
     <RelativeLayout
@@ -46,7 +66,7 @@
         android:layout_below="@id/tx_act_name"
         android:layout_marginTop="4dp"
         android:background="@android:color/transparent"
-        android:visibility="gone">
+        >
 
         <RelativeLayout
             android:id="@+id/rl_water_reminder"
@@ -59,10 +79,11 @@
                 android:id="@+id/imgv_water_glass"
                 android:layout_width="@dimen/padding_30"
                 android:layout_height="@dimen/padding_30"
+                android:layout_margin="@dimen/padding_20"
                 android:scaleType="fitCenter"
-                android:tint="@android:color/white"
                 android:src="@drawable/water_reminder"
-                android:contentDescription="@null" />
+                android:contentDescription="@null"
+                android:tint="@android:color/white" />
 
             <TextView
                 android:id="@+id/tx_water_count"
@@ -99,29 +120,19 @@
             android:textColor="@android:color/holo_red_dark"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tx_still_day_duration"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/still_chronometer"
-            android:layout_centerHorizontal="true"
-            android:layout_marginTop="@dimen/padding_5"
-            android:text="Still Today: 00:00"
-            android:textColor="@android:color/white"
-            android:textSize="@dimen/text_size_11"
-            android:textStyle="bold"
-            tools:ignore="HardcodedText" />
+
 
     </RelativeLayout>
 
     <!-- ACTIVE CARD -->
     <RelativeLayout
         android:id="@+id/rl_active"
+        android:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@id/tx_act_name"
         android:background="@android:color/transparent"
-        android:visibility="gone">
+       >
 
         <LinearLayout
             android:id="@+id/ll_steps_info"
@@ -203,7 +214,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_below="@+id/ll_cal_info"
-            android:layout_above="@+id/tx_active_duration"
+            android:layout_alignParentBottom="true"
             android:layout_margin="@dimen/padding_5"
             android:orientation="horizontal"
             android:gravity="center"
@@ -305,17 +316,7 @@
 
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tx_active_duration"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentBottom="true"
-            android:layout_centerHorizontal="true"
-            android:layout_marginTop="@dimen/padding_5"
-            android:text="Active : 00:00:00"
-            android:textColor="@android:color/white"
-            android:textStyle="bold"
-            tools:ignore="HardcodedText" />
+
 
     </RelativeLayout>
 
@@ -382,16 +383,7 @@
             android:textColor="@android:color/holo_red_dark"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tx_active_speed_duration"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/speed_chronometer"
-            android:layout_centerHorizontal="true"
-            android:text="Active : 00:00:00"
-            android:textColor="@android:color/white"
-            android:textStyle="bold"
-            tools:ignore="HardcodedText" />
+
 
     </RelativeLayout>
 

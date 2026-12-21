@@ -327,21 +327,40 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
 
                     val tempFile = File(wallWorkerContext.cacheDir, "temp_wall")
                     try {
-                        URL(wallUrl).openStream().use { input ->
-                            tempFile.outputStream().use { output ->
-                                input.copyTo(output)
+                        val urlObj = URL(wallUrl)
+                        val connection = (urlObj.openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 15000
+                            readTimeout = 15000
+                            connect()
+                        }
+
+                        if (connection.responseCode == java.net.HttpURLConnection.HTTP_OK) {
+                            val contentLength = connection.contentLength
+                            connection.inputStream.use { input ->
+                                tempFile.outputStream().use { output ->
+                                    input.copyTo(output)
+                                }
                             }
+                            if (contentLength > 0 && tempFile.length() < contentLength) {
+                                throw java.io.IOException("Incomplete download: received ${tempFile.length()} of $contentLength bytes")
+                            }
+                        } else {
+                            throw java.io.IOException("HTTP error: ${connection.responseCode}")
                         }
 
                         val options = BitmapFactory.Options().apply {
                             inJustDecodeBounds = true
                         }
                         BitmapFactory.decodeFile(tempFile.absolutePath, options)
+                        if (options.outWidth <= 0 || options.outHeight <= 0) {
+                            throw java.io.IOException("Invalid image bounds decoded")
+                        }
+
                         options.inSampleSize = calculateInSampleSize(options, targetWidth, targetHeight)
                         options.inJustDecodeBounds = false
                         
                         val newWallBitmap = BitmapFactory.decodeFile(tempFile.absolutePath, options)
-                        if (newWallBitmap != null) {
+                        if (newWallBitmap != null && newWallBitmap.width > 0 && newWallBitmap.height > 0) {
                             if (::wallBitmap.isInitialized) recycleBitmap(wallBitmap)
                             wallBitmap = newWallBitmap
 

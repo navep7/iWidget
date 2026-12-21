@@ -5,62 +5,70 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:paddingTop="3dp"
-    android:paddingBottom="6dp">
+    android:paddingBottom="6dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
     <!-- Inner Isolated Stack Card View -->
     <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_stock_card">
+        android:background="@drawable/bg_stock_card"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
+        <!-- Top-pinned Stock Name (Title) -->
+        <TextView
+            android:id="@+id/tx_stockname"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:elevation="8dp"
+            android:text="Stock Name"
+            tools:ignore="HardcodedText" />
 
-
-        <!-- 3-Row Content Layout -->
+        <!-- Center content for arrow and price -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/tx_stockname"
+            android:layout_alignParentBottom="true"
             android:orientation="vertical"
             android:gravity="center">
 
-            <!-- Row 1: Stock Name -->
-            <TextView
-                android:id="@+id/tx_stockname"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:textColor="@android:color/white"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:text="Stock Name"
-                tools:ignore="HardcodedText" />
-
-            <!-- Row 2: Up/Down Arrow -->
+            <!-- Up/Down Arrow -->
             <ImageView
                 android:id="@+id/imgbtn_stock"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
                 android:layout_gravity="center"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="2dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="4dp"
                 android:background="@android:color/transparent"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_stock_up"
                 tools:ignore="ContentDescription" />
 
-            <!-- Row 3: Stock Price -->
+            <!-- Stock Price -->
             <TextView
                 android:id="@+id/tx_stockprice"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
+                android:layout_height="wrap_content"
                 android:gravity="center"
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:textColor="@android:color/white"
-                android:textSize="13sp"
+                android:textSize="10sp"
                 android:textStyle="bold"
                 android:text="Stock Price"
                 tools:ignore="HardcodedText" />

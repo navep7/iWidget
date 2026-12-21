@@ -1087,7 +1087,7 @@ class NewAppWidget : AppWidgetProvider() {
             0L
         }
         val totalStillToday = storedStillDuration + currentStillSession
-        remoteViews?.setTextViewText(R.id.tx_still_day_duration, "Still Today: " + formatDuration(totalStillToday))
+        remoteViews?.setTextViewText(R.id.tx_duration, " ~ " + formatDuration(totalStillToday))
 
 
         if (presentActivityState == "STILL") {
@@ -1096,7 +1096,6 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setViewVisibility(R.id.still_chronometer, View.VISIBLE)
             remoteViews?.setChronometer(R.id.still_chronometer, baseTime, null, true)
 
-            remoteViews?.setViewVisibility(R.id.tx_active_duration, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
             remoteViews?.setViewVisibility(R.id.imgv_act_info, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.imgv_act_info, View.VISIBLE)
@@ -1111,8 +1110,6 @@ class NewAppWidget : AppWidgetProvider() {
 
         } else if (presentActivityState == "WALKING" || presentActivityState == "RUNNING" || presentActivityState == "CYCLING") {
 
-
-            remoteViews?.setViewVisibility(R.id.tx_active_duration, View.GONE)
 
             var boolWalk = presentActivityState == "WALKING"
             var boolRun = presentActivityState == "RUNNING"
@@ -1145,7 +1142,6 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setViewVisibility(R.id.speed_chronometer, View.VISIBLE)
             remoteViews?.setChronometer(R.id.speed_chronometer, baseTime, null, true)
 
-            remoteViews?.setViewVisibility(R.id.tx_active_duration, View.VISIBLE)
             remoteViews?.setChronometer(R.id.still_chronometer, SystemClock.elapsedRealtime(), null, false)
             remoteViews?.setViewVisibility(R.id.still_chronometer, View.INVISIBLE)
 
@@ -1279,7 +1275,6 @@ class NewAppWidget : AppWidgetProvider() {
 
         val foodCaloriesToday = getFoodCaloriesToday(widgetContext)
         val burntCalories = calculateCaloriesFromSteps(stepsToday, weightKg, heightCm).toInt()
-        remoteViews?.setTextViewText(R.id.tx_active_duration, " Inn | Out: $foodCaloriesToday | $burntCalories kcal")
 
         var durationMillisTravel = sharedPreferences.getLong(dayKey + "_travel_duration", 0L)
         val baseTimeT = sharedPreferences.getLong("speedChr", 0L)
@@ -1287,7 +1282,7 @@ class NewAppWidget : AppWidgetProvider() {
             // Show sum of all walking streaks in a day by adding current streak to the stored total
             durationMillisTravel += (SystemClock.elapsedRealtime() - baseTimeT)
         }
-        remoteViews?.setTextViewText(R.id.tx_active_speed_duration, "Active : " + formatDuration(durationMillisTravel))
+        remoteViews?.setTextViewText(R.id.tx_duration, " ~ " + formatDuration(durationMillisTravel))
 
 
         if (isMyServiceRunning(widgetContext, SpeedService::class.java)) {
@@ -2748,9 +2743,9 @@ class NewAppWidget : AppWidgetProvider() {
             val minutes = (safeMillis / (1000 * 60)) % 60
             val hours = (safeMillis / (1000 * 60 * 60))
             return if (hours > 0) {
-                String.format("%02dh %02dm", hours, minutes)
+                "$hours : $minutes"
             } else {
-                String.format("%02dm %02ds", minutes, seconds)
+                "$minutes : $seconds"
             }
         }
 
@@ -3347,6 +3342,8 @@ class NewAppWidget : AppWidgetProvider() {
             val widgetId = appWidgetIds.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
             val showActivities = sharedPreferences.getBoolean("activitiesORcontrols", false)
+            remoteViews?.setViewVisibility(R.id.rl_controls, if (showActivities) View.GONE else View.VISIBLE)
+            remoteViews?.setViewVisibility(R.id.imgbtn_close_activities, if (showActivities) View.VISIBLE else View.GONE)
             remoteViews?.setViewVisibility(R.id.frame_activity_states, if (showActivities) View.VISIBLE else View.GONE)
             remoteViews?.setViewVisibility(R.id.stack_view_activitystates, if (showActivities) View.VISIBLE else View.GONE)
 
@@ -3433,7 +3430,7 @@ class NewAppWidget : AppWidgetProvider() {
                     SystemClock.elapsedRealtime() - stillBase
                 } else 0L
                 val totalStillToday = storedStillDuration + currentStillSession
-                rv.setTextViewText(R.id.tx_still_day_duration, "Still Today: " + formatDuration(totalStillToday))
+                rv.setTextViewText(R.id.tx_duration, " ~ " + formatDuration(totalStillToday))
 
                 val waterFillIn = Intent().apply {
                     putExtra("click_type", "WATER_INCREMENT")
@@ -3504,6 +3501,7 @@ class NewAppWidget : AppWidgetProvider() {
                     else -> dWalk + dRun + dCycle
                 }
                 rv.setTextViewText(R.id.tx_active_duration, "Active : " + formatDuration(activeDurationMillis))
+                rv.setTextViewText(R.id.tx_duration, " ~ " + formatDuration(activeDurationMillis))
 
                 val stepsFillIn = Intent().apply {
                     putExtra("click_type", "STEPS_INFO")
@@ -3530,7 +3528,7 @@ class NewAppWidget : AppWidgetProvider() {
                 }
 
                 rv.setTextViewText(R.id.tx_speed, currentSpeed.toString())
-                rv.setTextViewText(R.id.tx_max_speed, if (maxSpeed > 0) maxSpeed.toString() else "MAX")
+                rv.setTextViewText(R.id.tx_max_speed, if (maxSpeed > 0) maxSpeed.toString() else "Max")
                 if (isTravel) {
                     rv.setViewVisibility(R.id.speed_chronometer, View.VISIBLE)
                     rv.setChronometer(R.id.speed_chronometer, speedBase, null, true)
@@ -3538,7 +3536,7 @@ class NewAppWidget : AppWidgetProvider() {
                     rv.setTextViewText(R.id.speed_chronometer, formatDuration(durationMillisTravel))
                     rv.setViewVisibility(R.id.speed_chronometer, View.INVISIBLE)
                 }
-                rv.setTextViewText(R.id.tx_active_speed_duration, "Active : " + formatDuration(durationMillisTravel))
+                rv.setTextViewText(R.id.tx_duration, " ~ " + formatDuration(durationMillisTravel))
 
                 val speedFillIn = Intent().apply {
                     putExtra("click_type", "SPEED_INFO")
@@ -3552,12 +3550,13 @@ class NewAppWidget : AppWidgetProvider() {
 
         fun createStockItemRemoteViews(context: Context, stock: com.belaku.Stock): RemoteViews {
             val rv = RemoteViews(context.packageName, R.layout.widget_stock_card)
+
             val isRealStock = stock.symbol.isNotBlank() || (stock.sname.isNotBlank() && stock.sname != "Add Stocks" && stock.sname != "Add Stocks!")
 
             if (isRealStock) {
                 val nameToShow = stock.sname.ifBlank { stock.symbol }
                 rv.setTextViewText(R.id.tx_stockname, nameToShow)
-                rv.setTextColor(R.id.tx_stockname, android.graphics.Color.WHITE)
+
 
                 val priceStr = if (stock.s_cprice > 0) {
                     String.format(Locale.US, "%.2f $", stock.s_cprice)
@@ -3578,13 +3577,12 @@ class NewAppWidget : AppWidgetProvider() {
                     rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
                 }
             } else {
-                rv.setTextViewText(R.id.tx_stockname, "Add Stocks!")
-                rv.setTextColor(R.id.tx_stockname, android.graphics.Color.WHITE)
+                rv.setImageViewResource(R.id.imgbtn_stock, android.R.drawable.ic_input_add)
+                rv.setTextViewText(R.id.tx_stockname, "Stocks!")
 
-                rv.setTextViewText(R.id.tx_stockprice, "Tap to add")
+                rv.setTextViewText(R.id.tx_stockprice, "Tap to Add")
                 rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
 
-                rv.setViewVisibility(R.id.imgbtn_stock, View.INVISIBLE)
             }
 
             val fillInIntent = Intent().apply {
