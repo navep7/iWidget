@@ -287,8 +287,8 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
             val sysMinW = try { wm.desiredMinimumWidth } catch (_: Exception) { 0 }
             val sysMinH = try { wm.desiredMinimumHeight } catch (_: Exception) { 0 }
 
-            val targetWidth = if (sysMinW > 0) sysMinW else screenWidth * 2
-            val targetHeight = if (sysMinH > 0) sysMinH else screenHeight
+            val targetWidth = if (sysMinW > 0 && sysMinW <= screenWidth * 2) sysMinW else screenWidth
+            val targetHeight = if (sysMinH > 0 && sysMinH <= screenHeight * 2) sysMinH else screenHeight
 
             greeting(wallWorkerContext)
 
@@ -314,7 +314,7 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                 }
 
 
-                var downloadSuccess = true
+                var downloadSuccess = false
 
                 if (urls.isNotEmpty()) {
                     randomWallIndex = Random.Default.nextInt(urls.size)
@@ -325,64 +325,99 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                     val wallUrl = if (rawUrl.contains(" + ")) rawUrl.substringAfter(" + ").trim() else rawUrl.trim()
                     Log.d("settingWD", wallUrl)
 
-                    val tempFile = File(wallWorkerContext.cacheDir, "temp_wall")
-                    try {
-                        val urlObj = URL(wallUrl)
-                        val connection = (urlObj.openConnection() as java.net.HttpURLConnection).apply {
-                            connectTimeout = 15000
-                            readTimeout = 15000
-                            connect()
-                        }
+                    val cacheFile = File(wallWorkerContext.cacheDir, "wall_${wallUrl.hashCode()}.jpg")
+                    var decodeSuccess = false
 
-                        if (connection.responseCode == java.net.HttpURLConnection.HTTP_OK) {
-                            val contentLength = connection.contentLength
-                            connection.inputStream.use { input ->
-                                tempFile.outputStream().use { output ->
-                                    input.copyTo(output)
+                    // 1. Try loading from local cache first for efficiency (0 network delay)
+                    if (cacheFile.exists() && cacheFile.length() > 0) {
+                        try {
+                            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(cacheFile.absolutePath, options)
+                            if (options.outWidth > 0 && options.outHeight > 0) {
+                                options.inSampleSize = calculateInSampleSize(options, targetWidth, targetHeight)
+                                options.inJustDecodeBounds = false
+                                options.inPreferredConfig = Bitmap.Config.ARGB_8888
+                                val cachedBmp = BitmapFactory.decodeFile(cacheFile.absolutePath, options)
+                                if (cachedBmp != null && cachedBmp.width > 0 && cachedBmp.height > 0) {
+                                    if (::wallBitmap.isInitialized) recycleBitmap(wallBitmap)
+                                    wallBitmap = cachedBmp
+                                    val newScaledBitmap = createCenterCropBitmap(wallBitmap, targetWidth, targetHeight)
+                                    if (::scaledBitmap.isInitialized && scaledBitmap != newScaledBitmap && scaledBitmap != wallBitmap) {
+                                        recycleBitmap(scaledBitmap)
+                                    }
+                                    scaledBitmap = newScaledBitmap
+                                    saveBitmapToInternalStorage(wallWorkerContext, scaledBitmap)
+                                    DiffuseWallpaperHelper.processAndSaveDiffuseWallpaper(wallWorkerContext, scaledBitmap)
+                                    decodeSuccess = true
+                                    Log.d(TAG, "Successfully loaded wallpaper from local cache")
                                 }
                             }
-                            if (contentLength > 0 && tempFile.length() < contentLength) {
-                                throw java.io.IOException("Incomplete download: received ${tempFile.length()} of $contentLength bytes")
-                            }
-                        } else {
-                            throw java.io.IOException("HTTP error: ${connection.responseCode}")
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error loading cached wallpaper, will download", e)
                         }
-
-                        val options = BitmapFactory.Options().apply {
-                            inJustDecodeBounds = true
-                        }
-                        BitmapFactory.decodeFile(tempFile.absolutePath, options)
-                        if (options.outWidth <= 0 || options.outHeight <= 0) {
-                            throw java.io.IOException("Invalid image bounds decoded")
-                        }
-
-                        options.inSampleSize = calculateInSampleSize(options, targetWidth, targetHeight)
-                        options.inJustDecodeBounds = false
-                        
-                        val newWallBitmap = BitmapFactory.decodeFile(tempFile.absolutePath, options)
-                        if (newWallBitmap != null && newWallBitmap.width > 0 && newWallBitmap.height > 0) {
-                            if (::wallBitmap.isInitialized) recycleBitmap(wallBitmap)
-                            wallBitmap = newWallBitmap
-
-                            val newScaledBitmap = createCenterCropBitmap(wallBitmap, targetWidth, targetHeight)
-                            if (::scaledBitmap.isInitialized && scaledBitmap != newScaledBitmap && scaledBitmap != wallBitmap) {
-                                recycleBitmap(scaledBitmap)
-                            }
-                            scaledBitmap = newScaledBitmap
-                            
-                            saveBitmapToInternalStorage(wallWorkerContext, scaledBitmap)
-                            DiffuseWallpaperHelper.processAndSaveDiffuseWallpaper(wallWorkerContext, scaledBitmap)
-                        } else {
-                            downloadSuccess = false
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error setting wallpaper bitmap", e)
-                        downloadSuccess = false
-                    } finally {
-                        if (tempFile.exists()) tempFile.delete()
                     }
-                } else {
-                    downloadSuccess = false
+
+                    // 2. If not cached, download over network with timeout
+                    if (!decodeSuccess) {
+                        val tempFile = File(wallWorkerContext.cacheDir, "temp_wall_${System.currentTimeMillis()}")
+                        try {
+                            val urlObj = URL(wallUrl)
+                            val connection = (urlObj.openConnection() as java.net.HttpURLConnection).apply {
+                                connectTimeout = 10000
+                                readTimeout = 10000
+                                connect()
+                            }
+
+                            if (connection.responseCode == java.net.HttpURLConnection.HTTP_OK) {
+                                val contentLength = connection.contentLength
+                                connection.inputStream.use { input ->
+                                    tempFile.outputStream().use { output ->
+                                        input.copyTo(output)
+                                    }
+                                }
+                                if (contentLength > 0 && tempFile.length() < contentLength) {
+                                    throw java.io.IOException("Incomplete download: received ${tempFile.length()} of $contentLength bytes")
+                                }
+
+                                // Save to cache file for future fast loading
+                                tempFile.copyTo(cacheFile, overwrite = true)
+
+                                val options = BitmapFactory.Options().apply {
+                                    inJustDecodeBounds = true
+                                }
+                                BitmapFactory.decodeFile(cacheFile.absolutePath, options)
+                                if (options.outWidth <= 0 || options.outHeight <= 0) {
+                                    throw java.io.IOException("Invalid image bounds decoded")
+                                }
+
+                                options.inSampleSize = calculateInSampleSize(options, targetWidth, targetHeight)
+                                options.inJustDecodeBounds = false
+                                options.inPreferredConfig = Bitmap.Config.ARGB_8888
+                                
+                                val newWallBitmap = BitmapFactory.decodeFile(cacheFile.absolutePath, options)
+                                if (newWallBitmap != null && newWallBitmap.width > 0 && newWallBitmap.height > 0) {
+                                    if (::wallBitmap.isInitialized) recycleBitmap(wallBitmap)
+                                    wallBitmap = newWallBitmap
+
+                                    val newScaledBitmap = createCenterCropBitmap(wallBitmap, targetWidth, targetHeight)
+                                    if (::scaledBitmap.isInitialized && scaledBitmap != newScaledBitmap && scaledBitmap != wallBitmap) {
+                                        recycleBitmap(scaledBitmap)
+                                    }
+                                    scaledBitmap = newScaledBitmap
+                                    
+                                    saveBitmapToInternalStorage(wallWorkerContext, scaledBitmap)
+                                    DiffuseWallpaperHelper.processAndSaveDiffuseWallpaper(wallWorkerContext, scaledBitmap)
+                                    decodeSuccess = true
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error downloading wallpaper", e)
+                        } finally {
+                            if (tempFile.exists()) tempFile.delete()
+                        }
+                    }
+
+                    downloadSuccess = decodeSuccess
                 }
 
                 if (!downloadSuccess) {
@@ -396,6 +431,7 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                         }
                         scaledBitmap = newScaledBitmap
                         downloadSuccess = true
+                        Log.d(TAG, "Loaded wallpaper from internal storage fallback")
                     } else {
                         val defaultBitmap = android.graphics.Bitmap.createBitmap(targetWidth, targetHeight, android.graphics.Bitmap.Config.ARGB_8888)
                         val canvas = android.graphics.Canvas(defaultBitmap)
@@ -415,49 +451,51 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
                         scaledBitmap = defaultBitmap
                         saveBitmapToInternalStorage(wallWorkerContext, scaledBitmap)
                         downloadSuccess = true
+                        Log.d(TAG, "Created default gradient wallpaper fallback")
                     }
                 }
 
                 if (downloadSuccess) {
                     if (b && ::scaledBitmap.isInitialized && !scaledBitmap.isRecycled) {
-                        val wallType = sharedPreferences.getString("wallpaper_type", "live")
-                        val wallTarget = sharedPreferences.getString("wallpaper_target", "both")
+                        val wallType = sharedPreferences.getString("wallpaper_type", "live") ?: "live"
+                        val wallTarget = sharedPreferences.getString("wallpaper_target", "both") ?: "both"
                         val homeMode = sharedPreferences.getString("wallpaper_home_mode", if (wallType == "live" && (wallTarget == "home" || wallTarget == "both")) "live" else "static") ?: "static"
                         val lockMode = sharedPreferences.getString("wallpaper_lock_mode", if (wallType == "live" && (wallTarget == "lock" || wallTarget == "both")) "live" else "static") ?: "live"
 
                         val isLiveActive = DiffuseWallpaperHelper.isLiveWallpaperSet(wallWorkerContext)
+                        val visibleRect = android.graphics.Rect(0, 0, scaledBitmap.width, scaledBitmap.height)
 
-                        if (homeMode == "live" && lockMode == "live" && isLiveActive) {
-                            // Both are live and Live Wallpaper Service is active!
+                        // 1. Home Screen setting
+                        if (homeMode == "live" && isLiveActive) {
                             WallService.notifyWallpaperUpdated()
                         } else {
-                            val visibleRect = android.graphics.Rect(0, 0, scaledBitmap.width, scaledBitmap.height)
-                            // Home Screen handling: set static wallpaper if homeMode is static OR if Live Wallpaper service is not set as system live wallpaper
-                            if (homeMode == "static" || !isLiveActive) {
+                            try {
+                                wm.setBitmap(scaledBitmap, visibleRect, true, WallpaperManager.FLAG_SYSTEM)
+                                Log.d(TAG, "Home screen wallpaper set with FLAG_SYSTEM successfully")
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error setting home screen wallpaper with FLAG_SYSTEM, trying fallback", e)
                                 try {
-                                    wm.setBitmap(scaledBitmap, visibleRect, true, WallpaperManager.FLAG_SYSTEM)
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Error setting home screen static wallpaper with FLAG_SYSTEM, trying fallback", e)
-                                    try {
-                                        wm.setBitmap(scaledBitmap)
-                                    } catch (e2: Exception) {
-                                        Log.e(TAG, "Error setting home screen static wallpaper fallback", e2)
-                                    }
+                                    wm.setBitmap(scaledBitmap)
+                                } catch (e2: Exception) {
+                                    Log.e(TAG, "Error setting home screen wallpaper fallback", e2)
                                 }
                             }
-                            // Lock Screen handling (only set static lock screen bitmap if lockMode is static or live is not active)
-                            if (lockMode == "static" || !isLiveActive) {
-                                try {
-                                    val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
-                                    wm.setBitmap(diffuseBmp, visibleRect, true, WallpaperManager.FLAG_LOCK)
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Error setting lock screen wallpaper", e)
-                                }
+                        }
+
+                        // 2. Lock Screen setting (Ensure lock screen is never skipped when targeted to "lock" or "both")
+                        if (wallTarget == "lock" || wallTarget == "both" || lockMode == "static") {
+                            try {
+                                val diffuseBmp = DiffuseWallpaperHelper.loadDiffuseBitmap(wallWorkerContext) ?: scaledBitmap
+                                wm.setBitmap(diffuseBmp, visibleRect, true, WallpaperManager.FLAG_LOCK)
+                                Log.d(TAG, "Lock screen wallpaper set with FLAG_LOCK successfully")
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error setting lock screen wallpaper with FLAG_LOCK", e)
                             }
-                            // Notify live wallpaper service if active and either screen uses live
-                            if ((homeMode == "live" || lockMode == "live") && isLiveActive) {
-                                WallService.notifyWallpaperUpdated()
-                            }
+                        }
+
+                        // 3. Notify live wallpaper service if active and either screen uses live
+                        if ((homeMode == "live" || lockMode == "live") && isLiveActive) {
+                            WallService.notifyWallpaperUpdated()
                         }
                     }
 
