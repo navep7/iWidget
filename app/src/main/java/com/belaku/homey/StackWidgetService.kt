@@ -25,16 +25,25 @@ class StackRemoteViewsFactory(private val context: Context) : RemoteViewsService
         items.clear()
     }
 
-    override fun getCount(): Int = items.size
+    override fun getCount(): Int {
+        if (items.isEmpty()) return 0
+        val size = items.size
+        val multiplier = (15 + size - 1) / size
+        return size * multiplier
+    }
 
     override fun getViewAt(position: Int): RemoteViews? {
-        if (position < 0 || position >= items.size) return null
-        return NewAppWidget.createItemRemoteViews(context, position, items.getOrElse(position) { "" })
+        if (items.isEmpty() || position < 0) return null
+        val safePosition = position % items.size
+        return NewAppWidget.createItemRemoteViews(context, safePosition, items.getOrElse(safePosition) { "" })
     }
 
     override fun getLoadingView(): RemoteViews? = null
     override fun getViewTypeCount(): Int = 1
-    override fun getItemId(position: Int): Long = position.toLong()
-    override fun hasStableIds(): Boolean = true
+    override fun getItemId(position: Int): Long {
+        if (items.isEmpty() || position < 0) return 0L
+        return (position % items.size).toLong()
+    }
+    override fun hasStableIds(): Boolean = false
 }
 

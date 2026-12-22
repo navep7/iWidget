@@ -49,18 +49,28 @@ class StockRemoteViewsFactory(private val context: Context) : RemoteViewsService
         stocksList.clear()
     }
 
-    override fun getCount(): Int = stocksList.size
+    override fun getCount(): Int {
+        if (stocksList.isEmpty()) return 0
+        val size = stocksList.size
+        val multiplier = (15 + size - 1) / size
+        return size * multiplier
+    }
 
     override fun getViewAt(position: Int): RemoteViews? {
-        if (position < 0 || position >= stocksList.size) return null
-        return NewAppWidget.createStockItemRemoteViews(context, stocksList[position])
+        if (stocksList.isEmpty() || position < 0) return null
+        val safePosition = position % stocksList.size
+        val stock = stocksList.getOrElse(safePosition) { com.belaku.Stock("", "Add Stocks!", 0.0, 0.0) }
+        return NewAppWidget.createStockItemRemoteViews(context, stock)
     }
 
     override fun getLoadingView(): RemoteViews? = null
 
     override fun getViewTypeCount(): Int = 1
 
-    override fun getItemId(position: Int): Long = position.toLong()
+    override fun getItemId(position: Int): Long {
+        if (stocksList.isEmpty() || position < 0) return 0L
+        return (position % stocksList.size).toLong()
+    }
 
-    override fun hasStableIds(): Boolean = true
+    override fun hasStableIds(): Boolean = false
 }

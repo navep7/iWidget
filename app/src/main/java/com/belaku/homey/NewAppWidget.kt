@@ -232,6 +232,7 @@ class NewAppWidget : AppWidgetProvider() {
     /** Ensures [remoteViews] is freshly created before any setters are invoked on it, preventing action/bitmap buildup across updates. */
     private fun ensureRemoteViews(context: Context) {
         remoteViews = RemoteViews(context.packageName, R.layout.new_app_widget)
+        adaptersConfigured = false
         if (cachedStreetBitmap == null) {
             cachedStreetBitmap = loadStreetBitmapFromFile(context)
         }
@@ -1888,7 +1889,13 @@ class NewAppWidget : AppWidgetProvider() {
                 getScreenDimens()
                 setUI()
                 handleIntentActions(intent)
-                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
+                remoteViews?.let {
+                    appWidM.updateAppWidget(newAppWidget, it)
+                    if (isAppWidgetIdsInitialized() && i_appWidgetIds.isNotEmpty()) {
+                        appWidM.notifyAppWidgetViewDataChanged(i_appWidgetIds, R.id.stack_view_stocks)
+                        appWidM.notifyAppWidgetViewDataChanged(i_appWidgetIds, R.id.stack_view_activitystates)
+                    }
+                }
             }
         } catch (e: Exception) {
             // An exception escaping a BroadcastReceiver crashes the hosting process.
@@ -2335,7 +2342,6 @@ class NewAppWidget : AppWidgetProvider() {
                 sharedPreferencesEditor.putString("wallpaper_type", "static").apply()
                 updateWallpaperConfigUi(remoteViews)
                 WallService.notifyWallpaperUpdated()
-                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_MODE_LIVE -> {
                 val currentStyle = sharedPreferences.getString("wallpaper_live_style", "cinematic") ?: "cinematic"
@@ -2343,21 +2349,18 @@ class NewAppWidget : AppWidgetProvider() {
                     .putString("wallpaper_live_style", currentStyle).apply()
                 updateWallpaperConfigUi(remoteViews)
                 WallService.notifyWallpaperUpdated()
-                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_MODE_PIXELATE -> {
                 sharedPreferencesEditor.putString("wallpaper_type", "live")
                     .putString("wallpaper_live_style", "pixelate").apply()
                 updateWallpaperConfigUi(remoteViews)
                 WallService.notifyWallpaperUpdated()
-                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_MODE_CINEMATIC -> {
                 sharedPreferencesEditor.putString("wallpaper_type", "live")
                     .putString("wallpaper_live_style", "cinematic").apply()
                 updateWallpaperConfigUi(remoteViews)
                 WallService.notifyWallpaperUpdated()
-                remoteViews?.let { appWidM.updateAppWidget(newAppWidget, it) }
             }
             WALL_TARGET_HOME -> {
                 applyWallpaperTarget("home")
@@ -2728,6 +2731,8 @@ class NewAppWidget : AppWidgetProvider() {
     }
 
     companion object {
+
+        private var adaptersConfigured = false
 
         fun getSafeChronometerBase(storedBase: Long, accumulatedDuration: Long, isActive: Boolean): Long {
             val now = SystemClock.elapsedRealtime()
@@ -3336,6 +3341,7 @@ class NewAppWidget : AppWidgetProvider() {
         fun ensureStacks(widgetContext: Context) {
             if (remoteViews == null) {
                 remoteViews = RemoteViews(widgetContext.packageName, R.layout.new_app_widget)
+                adaptersConfigured = false
             }
 
             val appWidgetManager = AppWidgetManager.getInstance(widgetContext)
@@ -3351,42 +3357,46 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setViewVisibility(R.id.imgbtn_close_activities, if (showActivities) View.VISIBLE else View.GONE)
             remoteViews?.setViewVisibility(R.id.frame_activity_states, if (showActivities) View.VISIBLE else View.GONE)
             remoteViews?.setViewVisibility(R.id.stack_view_activitystates, if (showActivities) View.VISIBLE else View.GONE)
-
-            val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                data = Uri.parse("content://com.belaku.homey.stackwidget/widget/$widgetId")
-            }
-            remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
-            val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
-                action = "ACTION_ACTIVITY_STACK_CLICK"
-            }
-            val clickPendingIntent = PendingIntent.getBroadcast(
-                widgetContext,
-                10101,
-                clickIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
-
-            // Bind Stock Stack View (always visible in right column)
-            val stockServiceIntent = Intent(widgetContext, StockWidgetService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId")
-            }
             remoteViews?.setViewVisibility(R.id.ll_right, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.stack_view_stocks, View.VISIBLE)
-            remoteViews?.setRemoteAdapter(R.id.stack_view_stocks, stockServiceIntent)
 
-            val stockClickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
-                action = "ACTION_STOCK_CLICK"
+            if (!adaptersConfigured) {
+                val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    data = Uri.parse("content://com.belaku.homey.stackwidget/widget/$widgetId")
+                }
+                remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
+                val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                    action = "ACTION_ACTIVITY_STACK_CLICK"
+                }
+                val clickPendingIntent = PendingIntent.getBroadcast(
+                    widgetContext,
+                    10101,
+                    clickIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
+
+                // Bind Stock Stack View (always visible in right column)
+                val stockServiceIntent = Intent(widgetContext, StockWidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId")
+                }
+                remoteViews?.setRemoteAdapter(R.id.stack_view_stocks, stockServiceIntent)
+
+                val stockClickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                    action = "ACTION_STOCK_CLICK"
+                }
+                val stockClickPendingIntent = PendingIntent.getBroadcast(
+                    widgetContext,
+                    10102,
+                    stockClickIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                remoteViews?.setPendingIntentTemplate(R.id.stack_view_stocks, stockClickPendingIntent)
+
+                adaptersConfigured = true
             }
-            val stockClickPendingIntent = PendingIntent.getBroadcast(
-                widgetContext,
-                10102,
-                stockClickIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            remoteViews?.setPendingIntentTemplate(R.id.stack_view_stocks, stockClickPendingIntent)
 
             if (appWidgetIds.isNotEmpty()) {
                 appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_stocks)
