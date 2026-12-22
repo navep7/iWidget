@@ -27,7 +27,8 @@ class StackRemoteViewsFactory(private val context: Context) : RemoteViewsService
 
     override fun getCount(): Int = items.size
 
-    override fun getViewAt(position: Int): RemoteViews {
+    override fun getViewAt(position: Int): RemoteViews? {
+        if (position < 0 || position >= items.size) return null
         return NewAppWidget.createItemRemoteViews(context, position, items.getOrElse(position) { "" })
     }
 
