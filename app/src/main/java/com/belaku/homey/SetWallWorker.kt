@@ -687,20 +687,19 @@ class SetWallWorker(context: Context?, workerParams: WorkerParameters?) :
         }
 
         private fun updateWidget(wallWorkerContext: Context) {
-            val intent = Intent(
-                wallWorkerContext,
-                NewAppWidget::class.java
-            )
-            intent.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-            val ids: IntArray = AppWidgetManager.getInstance(wallWorkerContext)
-                .getAppWidgetIds(
-                    ComponentName(
-                        wallWorkerContext,
-                        NewAppWidget::class.java
-                    )
-                )
+            val appWidgetManager = AppWidgetManager.getInstance(wallWorkerContext)
+            val componentName = ComponentName(wallWorkerContext, NewAppWidget::class.java)
+            val ids: IntArray = appWidgetManager.getAppWidgetIds(componentName)
+
             if (ids.isNotEmpty()) {
-                intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                NewAppWidget.ensureStacks(wallWorkerContext)
+                appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
+                appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_activitystates)
+
+                val intent = Intent(wallWorkerContext, NewAppWidget::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
                 wallWorkerContext.sendBroadcast(intent)
             }
         }

@@ -183,6 +183,10 @@ class DialogActivity : AppCompatActivity() {
     private lateinit var btnOk: Button
     private lateinit var btnCancel: Button
     private lateinit var btnFoodHistoryBubble: TextView
+    private lateinit var btnFoodHistoryMode: Button
+
+    enum class FoodHistoryMode { DAILY, SINCE_INSTALL }
+    private var foodHistoryMode = FoodHistoryMode.DAILY
 
     private lateinit var imgbtnShare: ImageButton
     private lateinit var menuReminders: ImageButton
@@ -313,6 +317,7 @@ class DialogActivity : AppCompatActivity() {
         menu2AugmentedMeasurement = findViewById(R.id.menu2_imgbtn_augmented_measurement)
         menu2MeasureCalories = findViewById(R.id.menu2_imgbtn_measure_calories)
         btnFoodHistoryBubble = findViewById(R.id.btn_food_history_bubble)
+        btnFoodHistoryMode = findViewById(R.id.btn_food_history_mode)
         menu2Record = findViewById(R.id.menu2_imgbtn_record)
 
          val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -1962,6 +1967,18 @@ class DialogActivity : AppCompatActivity() {
         llMenu.visibility = View.GONE
         txTitle.text = "Food Calorie History"
         txTitle.visibility = View.VISIBLE
+        btnFoodHistoryMode.visibility = View.VISIBLE
+        btnFoodHistoryMode.text = when (foodHistoryMode) {
+            FoodHistoryMode.DAILY -> "Today"
+            FoodHistoryMode.SINCE_INSTALL -> "Since Install"
+        }
+        btnFoodHistoryMode.setOnClickListener {
+            foodHistoryMode = when (foodHistoryMode) {
+                FoodHistoryMode.DAILY -> FoodHistoryMode.SINCE_INSTALL
+                FoodHistoryMode.SINCE_INSTALL -> FoodHistoryMode.DAILY
+            }
+            showFoodHistory()
+        }
 
         txContent.visibility = View.VISIBLE
         txContent.gravity = Gravity.START or Gravity.TOP
@@ -1982,17 +1999,9 @@ class DialogActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
         val todayStr = java.time.LocalDate.now().toString()
-        val entriesKey = "food_entries_$todayStr"
         val gson = com.google.gson.Gson()
         val type = object : com.google.gson.reflect.TypeToken<ArrayList<FoodEntry>>() {}.type
-        val existingJson = prefs.getString(entriesKey, null)
-        val entries: ArrayList<FoodEntry> = if (existingJson != null) {
-            gson.fromJson(existingJson, type) ?: ArrayList()
-        } else {
-            ArrayList()
-        }
 
-        val totalCalories = entries.sumOf { it.calories }
         val weightKgInt = prefs.getInt("userWeightKg", 70)
         val heightCmInt = prefs.getInt("userHeightCm", 170)
 
@@ -2011,51 +2020,114 @@ class DialogActivity : AppCompatActivity() {
             }
         }, settingsStart, settingsStart + settingsPrompt.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
 
-        ssb.append("📅 Today's Food Log ($todayStr)\n\n")
-        if (entries.isEmpty()) {
-            ssb.append("No food items logged yet today.\n\n")
+        val modeTitle = when (foodHistoryMode) {
+            FoodHistoryMode.DAILY -> "📅 Today's Food Log ($todayStr)\n\n"
+            FoodHistoryMode.SINCE_INSTALL -> "📅 History Since App Installation (From Today)\n\n"
+        }
+        ssb.append(modeTitle)
+
+        if (foodHistoryMode == FoodHistoryMode.DAILY) {
+            val entriesKey = "food_entries_$todayStr"
+            val existingJson = prefs.getString(entriesKey, null)
+            val entries: ArrayList<FoodEntry> = if (existingJson != null) {
+                gson.fromJson(existingJson, type) ?: ArrayList()
+            } else {
+                ArrayList()
+            }
+            val totalCalories = entries.sumOf { it.calories }
+
+            if (entries.isEmpty()) {
+                ssb.append("No food items logged yet today.\n\n")
+            } else {
+                for ((index, entry) in entries.withIndex()) {
+                    val isExpanded = expandedFoodEntries.contains(index)
+                    val headerText = "${index + 1}. [${entry.timestamp}] +${entry.calories} kcal  ${if (isExpanded) "▲" else "▼"}\n"
+                    val start = ssb.length
+                    ssb.append(headerText)
+                    if (isExpanded) {
+                        val indentedDetails = entry.description.lines().joinToString("\n") { "   $it" }
+                        ssb.append("$indentedDetails\n\n")
+                    } else {
+                        ssb.append("\n")
+                    }
+
+                    ssb.setSpan(object : android.text.style.ClickableSpan() {
+                        override fun onClick(widget: View) {
+                            if (expandedFoodEntries.contains(index)) {
+                                expandedFoodEntries.remove(index)
+                            } else {
+                                expandedFoodEntries.add(index)
+                            }
+                            showFoodHistory()
+                        }
+                        override fun updateDrawState(ds: android.text.TextPaint) {
+                            super.updateDrawState(ds)
+                            ds.isUnderlineText = false
+                            ds.color = resources.getColor(android.R.color.white, theme)
+                        }
+                    }, start, start + headerText.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            val summary = NewAppWidget.calculateCalorieSummary(this, totalCalories, stepsToday)
+            val burntCalories = summary.stepCalories
+            val weightChangeKg = java.lang.Math.abs(summary.netDeficit) / 7700.0
+
+            val weightChangeText = if (summary.netDeficit >= 0) {
+                "Deficit: ${summary.netDeficit} kcal (-${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Loss)"
+            } else {
+                "Surplus: +${-summary.netDeficit} kcal (+${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Gain)"
+            }
+
+            ssb.append("🔥 Total Consumed: $totalCalories kcal | Burnt: $burntCalories kcal\n")
+            ssb.append("⚖️ Daily Balance: $weightChangeText")
         } else {
-            for ((index, entry) in entries.withIndex()) {
-                val isExpanded = expandedFoodEntries.contains(index)
-                val headerText = "${index + 1}. [${entry.timestamp}] +${entry.calories} kcal  ${if (isExpanded) "▲" else "▼"}\n"
-                val start = ssb.length
-                ssb.append(headerText)
-                if (isExpanded) {
-                    val indentedDetails = entry.description.lines().joinToString("\n") { "   $it" }
-                    ssb.append("$indentedDetails\n\n")
+            val installDate = try {
+                val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                java.time.Instant.ofEpochMilli(packageInfo.firstInstallTime).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            } catch (_: Exception) {
+                java.time.LocalDate.now().minusDays(30)
+            }
+            val today = java.time.LocalDate.now()
+            val daysCount = java.time.temporal.ChronoUnit.DAYS.between(installDate, today).toInt().coerceAtLeast(0) + 1
+
+            var totalPeriodConsumed = 0
+            var totalPeriodBurnt = 0
+
+            // Start from present day (today) and go backwards to install date
+            for (i in 0 until daysCount) {
+                val targetDate = today.minusDays(i.toLong())
+                val dateStr = targetDate.toString()
+                val entriesKey = "food_entries_$dateStr"
+                val existingJson = prefs.getString(entriesKey, null)
+                val dayEntries: ArrayList<FoodEntry> = if (existingJson != null) {
+                    gson.fromJson(existingJson, type) ?: ArrayList()
                 } else {
-                    ssb.append("\n")
+                    ArrayList()
+                }
+                val dayCalories = dayEntries.sumOf { it.calories }
+                totalPeriodConsumed += dayCalories
+
+                val daySteps = if (i == 0) stepsToday else prefs.getInt(targetDate.dayOfWeek.name, 0)
+                val daySummary = NewAppWidget.calculateCalorieSummary(this, dayCalories, daySteps)
+                totalPeriodBurnt += daySummary.stepCalories
+
+                val dayWeightChangeKg = java.lang.Math.abs(daySummary.netDeficit) / 7700.0
+                val dayWeightText = if (daySummary.netDeficit >= 0) {
+                    "-${String.format(java.util.Locale.getDefault(), "%.2f", dayWeightChangeKg)} kg Loss (${daySummary.netDeficit} kcal deficit)"
+                } else {
+                    "+${String.format(java.util.Locale.getDefault(), "%.2f", dayWeightChangeKg)} kg Gain (+${-daySummary.netDeficit} kcal surplus)"
                 }
 
-                ssb.setSpan(object : android.text.style.ClickableSpan() {
-                    override fun onClick(widget: View) {
-                        if (expandedFoodEntries.contains(index)) {
-                            expandedFoodEntries.remove(index)
-                        } else {
-                            expandedFoodEntries.add(index)
-                        }
-                        showFoodHistory()
-                    }
-                    override fun updateDrawState(ds: android.text.TextPaint) {
-                        super.updateDrawState(ds)
-                        ds.isUnderlineText = false
-                        ds.color = resources.getColor(android.R.color.white, theme)
-                    }
-                }, start, start + headerText.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val dayLabel = if (i == 0) "Today ($dateStr)" else dateStr
+                ssb.append("▪️ $dayLabel: +$dayCalories kcal | Burnt: ${daySummary.stepCalories} kcal\n")
+                ssb.append("   Weight Change: $dayWeightText\n\n")
             }
-        }
-        val summary = NewAppWidget.calculateCalorieSummary(this, totalCalories, stepsToday)
-        val burntCalories = summary.stepCalories
-        val weightChangeKg = java.lang.Math.abs(summary.netDeficit) / 7700.0
-
-        val weightChangeText = if (summary.netDeficit >= 0) {
-            "Deficit: ${summary.netDeficit} kcal (-${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Loss)"
-        } else {
-            "Surplus: +${-summary.netDeficit} kcal (+${String.format(java.util.Locale.getDefault(), "%.2f", weightChangeKg)} kg Gain)"
+            val avgConsumed = totalPeriodConsumed / daysCount
+            val avgBurnt = totalPeriodBurnt / daysCount
+            ssb.append("📊 Period Summary (${daysCount} Days since install):\n")
+            ssb.append("Avg Consumed: $avgConsumed kcal/day | Avg Burnt: $avgBurnt kcal/day")
         }
 
-        ssb.append("🔥 Total Consumed: $totalCalories kcal | Burnt: $burntCalories kcal\n")
-        ssb.append("⚖️ Daily Balance: $weightChangeText")
         txContent.text = ssb
         txContent.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

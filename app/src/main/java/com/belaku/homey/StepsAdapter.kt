@@ -104,7 +104,7 @@ class StepsAdapter(
         else {
             holder.txSteps.text = "Max ~ ${stepsData[realPosition]} KmpH"
             holder.txActiveDuration.visibility = View.VISIBLE
-            holder.txActiveDuration.text = " Inn | Out: $foodCaloriesForDay | $kCal kcal\n$deficitText"
+            holder.txActiveDuration.text = "Travel: $strDurationTravel"
             holder.progressSteps.max = 125
         }
 

@@ -321,7 +321,7 @@ class NewAppWidget : AppWidgetProvider() {
         ensureCompanionInitialized(widgetContext)
 
         try {
-            remoteViews = RemoteViews(context.packageName, R.layout.new_app_widget)
+            ensureRemoteViews(widgetContext)
             newAppWidget = ComponentName(context, NewAppWidget::class.java)
             appWidM = appWidgetManager
             i_appWidgetIds = appWidgetIds
@@ -1502,13 +1502,9 @@ class NewAppWidget : AppWidgetProvider() {
             if (isWallpaperDark) {
                 remoteViews?.setTextColor(R.id.tx_place, Color.WHITE)
                 remoteViews?.setTextColor(R.id.tx_weather, Color.WHITE)
-                remoteViews?.setTextColor(R.id.tx_stockprice, Color.WHITE)
-                remoteViews?.setTextColor(R.id.tx_stockname, Color.WHITE)
             } else {
                 remoteViews?.setTextColor(R.id.tx_place, Color.BLACK)
                 remoteViews?.setTextColor(R.id.tx_weather, Color.BLACK)
-                remoteViews?.setTextColor(R.id.tx_stockprice, Color.BLACK)
-                remoteViews?.setTextColor(R.id.tx_stockname, Color.BLACK)
             }
 
 
@@ -3341,7 +3337,6 @@ class NewAppWidget : AppWidgetProvider() {
         fun ensureStacks(widgetContext: Context) {
             if (remoteViews == null) {
                 remoteViews = RemoteViews(widgetContext.packageName, R.layout.new_app_widget)
-                adaptersConfigured = false
             }
 
             val appWidgetManager = AppWidgetManager.getInstance(widgetContext)
@@ -3360,43 +3355,42 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setViewVisibility(R.id.ll_right, View.VISIBLE)
             remoteViews?.setViewVisibility(R.id.stack_view_stocks, View.VISIBLE)
 
-            if (!adaptersConfigured) {
-                val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                    data = Uri.parse("content://com.belaku.homey.stackwidget/widget/$widgetId")
-                }
-                remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
-                val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
-                    action = "ACTION_ACTIVITY_STACK_CLICK"
-                }
-                val clickPendingIntent = PendingIntent.getBroadcast(
-                    widgetContext,
-                    10101,
-                    clickIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-                )
-                remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
-
-                // Bind Stock Stack View (always visible in right column)
-                val stockServiceIntent = Intent(widgetContext, StockWidgetService::class.java).apply {
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                    data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId")
-                }
-                remoteViews?.setRemoteAdapter(R.id.stack_view_stocks, stockServiceIntent)
-
-                val stockClickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
-                    action = "ACTION_STOCK_CLICK"
-                }
-                val stockClickPendingIntent = PendingIntent.getBroadcast(
-                    widgetContext,
-                    10102,
-                    stockClickIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-                )
-                remoteViews?.setPendingIntentTemplate(R.id.stack_view_stocks, stockClickPendingIntent)
-
-                adaptersConfigured = true
+            // Always configure stack adapters on remoteViews to ensure RemoteViews updates keep stack views bound
+            val serviceIntent = Intent(widgetContext, StackWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                data = Uri.parse("content://com.belaku.homey.stackwidget/widget/$widgetId")
             }
+            remoteViews?.setRemoteAdapter(R.id.stack_view_activitystates, serviceIntent)
+            val clickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                action = "ACTION_ACTIVITY_STACK_CLICK"
+            }
+            val clickPendingIntent = PendingIntent.getBroadcast(
+                widgetContext,
+                10101,
+                clickIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            remoteViews?.setPendingIntentTemplate(R.id.stack_view_activitystates, clickPendingIntent)
+
+            // Bind Stock Stack View (always visible in right column)
+            val stockServiceIntent = Intent(widgetContext, StockWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                data = Uri.parse("content://com.belaku.homey.stockwidget/widget/$widgetId")
+            }
+            remoteViews?.setRemoteAdapter(R.id.stack_view_stocks, stockServiceIntent)
+
+            val stockClickIntent = Intent(widgetContext, NewAppWidget::class.java).apply {
+                action = "ACTION_STOCK_CLICK"
+            }
+            val stockClickPendingIntent = PendingIntent.getBroadcast(
+                widgetContext,
+                10102,
+                stockClickIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            remoteViews?.setPendingIntentTemplate(R.id.stack_view_stocks, stockClickPendingIntent)
+
+            adaptersConfigured = true
 
             if (appWidgetIds.isNotEmpty()) {
                 appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.stack_view_stocks)
@@ -3572,24 +3566,34 @@ class NewAppWidget : AppWidgetProvider() {
                 val nameToShow = stock.sname.ifBlank { stock.symbol }
                 rv.setTextViewText(R.id.tx_stockname, nameToShow)
 
-
                 val priceStr = if (stock.s_cprice > 0) {
-                    String.format(Locale.US, "%.2f $", stock.s_cprice)
+                    String.format(Locale.US, "%.1f $", stock.s_cprice)
                 } else {
-                    "0.00 $"
+                    "0.0 $"
                 }
                 rv.setTextViewText(R.id.tx_stockprice, priceStr)
 
+                val priceChange = stock.s_cprice - stock.s_pprice
                 rv.setViewVisibility(R.id.imgbtn_stock, View.VISIBLE)
+                rv.setViewVisibility(R.id.tx_stockchange, View.VISIBLE)
+
                 if (stock.s_cprice > stock.s_pprice) {
                     rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_up)
-                    rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.parseColor("#4CAF50"))
+                    val greenColor = android.graphics.Color.parseColor("#4CAF50")
+                    rv.setTextColor(R.id.tx_stockprice, greenColor)
+                    rv.setTextViewText(R.id.tx_stockchange, String.format(Locale.US, "(+%.1f)", priceChange))
+                    rv.setTextColor(R.id.tx_stockchange, greenColor)
                 } else if (stock.s_cprice < stock.s_pprice) {
                     rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_down)
-                    rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.parseColor("#F44336"))
+                    val redColor = android.graphics.Color.parseColor("#F44336")
+                    rv.setTextColor(R.id.tx_stockprice, redColor)
+                    rv.setTextViewText(R.id.tx_stockchange, String.format(Locale.US, "(%.1f)", priceChange))
+                    rv.setTextColor(R.id.tx_stockchange, redColor)
                 } else {
                     rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_up)
                     rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
+                    rv.setTextViewText(R.id.tx_stockchange, "(0.0)")
+                    rv.setTextColor(R.id.tx_stockchange, android.graphics.Color.WHITE)
                 }
             } else {
                 rv.setImageViewResource(R.id.imgbtn_stock, android.R.drawable.ic_input_add)
@@ -3597,7 +3601,7 @@ class NewAppWidget : AppWidgetProvider() {
 
                 rv.setTextViewText(R.id.tx_stockprice, "Tap to Add")
                 rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
-
+                rv.setViewVisibility(R.id.tx_stockchange, View.GONE)
             }
 
             val fillInIntent = Intent().apply {

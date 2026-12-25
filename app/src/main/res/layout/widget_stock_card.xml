@@ -46,18 +46,40 @@
             android:orientation="vertical"
             android:gravity="center">
 
-            <!-- Up/Down Arrow -->
-            <ImageView
-                android:id="@+id/imgbtn_stock"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="4dp"
-                android:background="@android:color/transparent"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_stock_up"
-                tools:ignore="ContentDescription" />
+            <!-- Arrow and Drop/Rise Row -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="2dp">
+
+                <!-- Up/Down Arrow -->
+                <ImageView
+                    android:id="@+id/imgbtn_stock"
+                    android:layout_width="18dp"
+                    android:layout_height="20dp"
+                    android:background="@android:color/transparent"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_stock_up"
+                    tools:ignore="ContentDescription" />
+
+                <!-- Drop/Rise Value in Brackets -->
+                <TextView
+                    android:id="@+id/tx_stockchange"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginStart="-3dp"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:text="(+0.0)"
+                    tools:ignore="HardcodedText" />
+
+            </LinearLayout>
 
             <!-- Stock Price -->
             <TextView
