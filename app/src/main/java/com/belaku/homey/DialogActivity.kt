@@ -1970,7 +1970,7 @@ class DialogActivity : AppCompatActivity() {
         btnFoodHistoryMode.visibility = View.VISIBLE
         btnFoodHistoryMode.text = when (foodHistoryMode) {
             FoodHistoryMode.DAILY -> "Today"
-            FoodHistoryMode.SINCE_INSTALL -> "Since Install"
+            FoodHistoryMode.SINCE_INSTALL -> "History"
         }
         btnFoodHistoryMode.setOnClickListener {
             foodHistoryMode = when (foodHistoryMode) {
