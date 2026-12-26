@@ -184,6 +184,7 @@ class DialogActivity : AppCompatActivity() {
     private lateinit var btnCancel: Button
     private lateinit var btnFoodHistoryBubble: TextView
     private lateinit var btnFoodHistoryMode: Button
+    private lateinit var btnRecalculate: Button
 
     enum class FoodHistoryMode { DAILY, SINCE_INSTALL }
     private var foodHistoryMode = FoodHistoryMode.DAILY
@@ -221,7 +222,68 @@ class DialogActivity : AppCompatActivity() {
     private val takeFoodPhotoLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
             if (success && foodPhotoUri != null) {
-                analyzeFoodCalories(foodPhotoUri!!)
+                val uri = foodPhotoUri!!
+                val appContext = applicationContext
+                Toast.makeText(appContext, "Analyzing food calories in background...", Toast.LENGTH_LONG).show()
+                try {
+                    MainActivity.makeSnack("Analyzing food calories in background...")
+                } catch (_: Exception) {}
+                finish()
+
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val bitmap = loadOrientedBitmap(uri)
+                        if (bitmap != null) {
+                            val scaledBitmap = scaleBitmapDown(bitmap, 512)
+                            val prompt = "Identify the food item(s) in this photo. Estimate portion size, calculate total calories, and provide a breakdown of macronutrients (protein, carbs, fat). Present the response clearly with bullet points."
+                            val responseText = callGeminiApi(scaledBitmap, prompt)
+                            if (!responseText.isNullOrEmpty()) {
+                                val calories = parseCalories(responseText)
+                                val summarizedText = summarizeFoodResponse(responseText, calories)
+
+                                val prefs = appContext.getSharedPreferences("UserPreferences", MODE_PRIVATE)
+                                val todayStr = java.time.LocalDate.now().toString()
+                                val entriesKey = "food_entries_$todayStr"
+                                val gson = com.google.gson.Gson()
+                                val type = object : com.google.gson.reflect.TypeToken<ArrayList<FoodEntry>>() {}.type
+                                val existingJson = prefs.getString(entriesKey, null)
+                                val entries: ArrayList<FoodEntry> = if (existingJson != null) {
+                                    gson.fromJson(existingJson, type) ?: ArrayList()
+                                } else {
+                                    ArrayList()
+                                }
+
+                                val timeStr = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                                entries.add(FoodEntry(timeStr, summarizedText, if (calories > 0) calories else 0))
+                                prefs.edit().putString(entriesKey, gson.toJson(entries)).apply()
+                                val totalCalories = entries.sumOf { it.calories }
+                                prefs.edit().putInt("food_calories_$todayStr", totalCalories).apply()
+
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(appContext, "Food calorie analysis ready!", Toast.LENGTH_LONG).show()
+                                    try {
+                                        MainActivity.makeSnack("Food calorie analysis ready!")
+                                    } catch (_: Exception) {}
+                                    val intent = Intent(appContext, DialogActivity::class.java).apply {
+                                        putExtra("DialogIntent", "FoodAnalysisResult")
+                                        putExtra("FoodAnalysisText", summarizedText)
+                                        putExtra("FoodPhotoUri", uri.toString())
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    appContext.startActivity(intent)
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(appContext, "Error analyzing food: ${e.message}", Toast.LENGTH_LONG).show()
+                            try {
+                                MainActivity.makeSnack("Error analyzing food: ${e.message}")
+                            } catch (_: Exception) {}
+                        }
+                    }
+                }
             }
         }
 
@@ -318,6 +380,7 @@ class DialogActivity : AppCompatActivity() {
         menu2MeasureCalories = findViewById(R.id.menu2_imgbtn_measure_calories)
         btnFoodHistoryBubble = findViewById(R.id.btn_food_history_bubble)
         btnFoodHistoryMode = findViewById(R.id.btn_food_history_mode)
+        btnRecalculate = findViewById(R.id.btn_dialog_recalculate)
         menu2Record = findViewById(R.id.menu2_imgbtn_record)
 
          val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -448,6 +511,19 @@ class DialogActivity : AppCompatActivity() {
                     } else {
                         foodCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     }
+                }
+                "FoodHistory" -> {
+                    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    showFoodHistory()
+                }
+                "FoodAnalysisResult" -> {
+                    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    val analysisText = intent.getStringExtra("FoodAnalysisText") ?: ""
+                    val photoUriStr = intent.getStringExtra("FoodPhotoUri")
+                    if (photoUriStr != null) {
+                        foodPhotoUri = Uri.parse(photoUriStr)
+                    }
+                    showFoodAnalysisResult(analysisText)
                 }
                 "Menu" -> {
                     window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -789,7 +865,7 @@ class DialogActivity : AppCompatActivity() {
                     btnOk.visibility = View.GONE
                     btnCancel.visibility = View.GONE
                     val inflater = LayoutInflater.from(this)
-                    val widgetView = inflater.inflate(R.layout.new_app_widget, container, false)
+                    val widgetView = inflater.inflate(R.layout.widget_stack_item, container, false)
 
                     val stillLayout = widgetView.findViewById<RelativeLayout>(R.id.rl_still)
                     val walkingLayout = widgetView.findViewById<RelativeLayout>(R.id.rl_active)
@@ -2252,7 +2328,29 @@ class DialogActivity : AppCompatActivity() {
                 if (!responseText.isNullOrEmpty()) {
                     val calories = parseCalories(responseText)
                     val summarizedText = summarizeFoodResponse(responseText, calories)
-                    txContent.text = summarizedText
+                    txContent.text = "AI Generated Food Analysis (Edit info below & click Recalculate if needed):"
+
+                    edtxDialog.visibility = View.VISIBLE
+                    edtxDialog.setText(summarizedText)
+                    edtxDialog.hint = "Edit food composition and calories here..."
+                    val edtxParams = RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        addRule(RelativeLayout.BELOW, R.id.tx_dialog_content)
+                        setMargins(16, 8, 16, 16)
+                    }
+                    edtxDialog.layoutParams = edtxParams
+
+                    val buttonsParams = RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        addRule(RelativeLayout.BELOW, R.id.edtx_dialog)
+                        addRule(RelativeLayout.CENTER_HORIZONTAL)
+                        setMargins(8, 8, 8, 8)
+                    }
+                    llButtons.layoutParams = buttonsParams
 
                     val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
                     val todayStr = java.time.LocalDate.now().toString()
@@ -2267,16 +2365,41 @@ class DialogActivity : AppCompatActivity() {
                     }
 
                     val timeStr = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-                    val fullResponseText = summarizedText
-                    
-                    val isDuplicate = entries.any { it.description == fullResponseText && it.calories == (if (calories > 0) calories else 0) }
-                    if (!isDuplicate) {
-                        entries.add(FoodEntry(timeStr, fullResponseText, if (calories > 0) calories else 0))
-                        val updatedJson = gson.toJson(entries)
-                        prefs.edit().putString(entriesKey, updatedJson).apply()
+                    val initialEntry = FoodEntry(timeStr, summarizedText, if (calories > 0) calories else 0)
+                    entries.add(initialEntry)
+                    val initialIndex = entries.size - 1
 
-                        val totalCalories = entries.sumOf { it.calories }
-                        prefs.edit().putInt("food_calories_$todayStr", totalCalories).apply()
+                    val updatedJson = gson.toJson(entries)
+                    prefs.edit().putString(entriesKey, updatedJson).apply()
+
+                    val totalCalories = entries.sumOf { it.calories }
+                    prefs.edit().putInt("food_calories_$todayStr", totalCalories).apply()
+
+                    btnRecalculate.visibility = View.VISIBLE
+                    btnRecalculate.setOnClickListener {
+                        val correctedText = edtxDialog.text.toString().trim()
+                        if (correctedText.isNotEmpty()) {
+                            recalculateFoodCalories(correctedText, initialIndex, entries, prefs, entriesKey, todayStr)
+                        } else {
+                            makeToast(applicationContext, "Please enter food composition before recalculating.")
+                        }
+                    }
+
+                    btnOk.setOnClickListener {
+                        val editedText = edtxDialog.text.toString().trim()
+                        val editedCalories = parseCalories(editedText)
+                        if (entries.indices.contains(initialIndex)) {
+                            entries[initialIndex] = FoodEntry(initialEntry.timestamp, editedText, if (editedCalories > 0) editedCalories else 0)
+                        } else {
+                            entries.add(FoodEntry(timeStr, editedText, if (editedCalories > 0) editedCalories else 0))
+                        }
+                        val finalJson = gson.toJson(entries)
+                        prefs.edit().putString(entriesKey, finalJson).apply()
+
+                        val finalTotalCalories = entries.sumOf { it.calories }
+                        prefs.edit().putInt("food_calories_$todayStr", finalTotalCalories).apply()
+                        makeToast(applicationContext, "Food entry updated successfully!")
+                        finish()
                     }
                 } else {
                     txContent.text = "Unable to estimate calories for this image."
@@ -2304,6 +2427,85 @@ class DialogActivity : AppCompatActivity() {
                 makeToast(applicationContext, "Error: ${ex.message}")
             }
         }
+    }
+
+    private fun recalculateFoodCalories(
+        correctedText: String,
+        initialIndex: Int,
+        entries: ArrayList<FoodEntry>,
+        prefs: android.content.SharedPreferences,
+        entriesKey: String,
+        todayStr: String
+    ) {
+        val pbFoodLoading = findViewById<ProgressBar>(R.id.pb_food_loading)
+        pbFoodLoading?.visibility = View.VISIBLE
+        makeToast(applicationContext, "Recalculating calories based on your description...")
+
+        lifecycleScope.launch {
+            try {
+                val prompt = "Calculate the accurate calorie count and macronutrient breakdown for this food description: $correctedText. Estimate portion size, total calories, and macronutrients clearly with bullet points."
+                val responseText = callGeminiTextApi(prompt)
+
+                pbFoodLoading?.visibility = View.GONE
+
+                if (!responseText.isNullOrEmpty()) {
+                    val calories = parseCalories(responseText)
+                    val summarizedText = summarizeFoodResponse(responseText, calories)
+                    edtxDialog.setText(summarizedText)
+
+                    val editedCalories = parseCalories(summarizedText)
+                    if (entries.indices.contains(initialIndex)) {
+                        entries[initialIndex] = FoodEntry(entries[initialIndex].timestamp, summarizedText, if (editedCalories > 0) editedCalories else 0)
+                    }
+                    val finalJson = com.google.gson.Gson().toJson(entries)
+                    prefs.edit().putString(entriesKey, finalJson).apply()
+
+                    val finalTotalCalories = entries.sumOf { it.calories }
+                    prefs.edit().putInt("food_calories_$todayStr", finalTotalCalories).apply()
+                    makeToast(applicationContext, "Recalculated successfully based on your edits!")
+                } else {
+                    makeToast(applicationContext, "Failed to recalculate.")
+                }
+            } catch (ex: Exception) {
+                pbFoodLoading?.visibility = View.GONE
+                makeToast(applicationContext, "Error recalculating: ${ex.message}")
+            }
+        }
+    }
+
+    private suspend fun callGeminiTextApi(prompt: String): String = withContext(Dispatchers.IO) {
+        val modelsToTry = listOf("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite")
+        var lastException: Exception? = null
+
+        for (modelName in modelsToTry) {
+            val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                .generativeModel(modelName)
+
+            for (attempt in 1..3) {
+                try {
+                    val contentPrompt = content {
+                        text(prompt)
+                    }
+
+                    val response = model.generateContent(contentPrompt)
+                    val textRes = response.text
+                    if (!textRes.isNullOrEmpty()) {
+                        return@withContext textRes
+                    }
+                } catch (ex: Exception) {
+                    lastException = ex
+                    val errMessage = (ex.message ?: "").lowercase()
+                    val isHighDemand = errMessage.contains("high demand") || errMessage.contains("overloaded") || errMessage.contains("503") || errMessage.contains("resource_exhausted")
+
+                    if (isHighDemand && attempt < 3) {
+                        kotlinx.coroutines.delay(1000L * attempt)
+                        continue
+                    }
+                    break
+                }
+            }
+        }
+        throw lastException ?: Exception("This model is currently experiencing high demand.")
     }
 
     private fun parseCalories(text: String): Int {
@@ -2545,6 +2747,117 @@ class DialogActivity : AppCompatActivity() {
         }
         showInterstitialAdThen {
             showMultipleInterstitialAdsThen(count - 1, onComplete)
+        }
+    }
+
+    private fun showFoodAnalysisResult(analysisText: String) {
+        setFinishOnTouchOutside(false)
+        llMenu.visibility = View.GONE
+        txTitle.text = "Food Calorie Analysis"
+        txTitle.visibility = View.VISIBLE
+
+        if (foodPhotoUri != null) {
+            val bitmap = loadOrientedBitmap(foodPhotoUri!!)
+            if (bitmap != null) {
+                imgvSongCover.setImageBitmap(bitmap)
+                imgvSongCover.visibility = View.VISIBLE
+                val sizePx = (80 * resources.displayMetrics.density).toInt()
+                val params = RelativeLayout.LayoutParams(sizePx, sizePx).apply {
+                    addRule(RelativeLayout.ALIGN_PARENT_TOP)
+                    addRule(RelativeLayout.ALIGN_PARENT_END)
+                    setMargins(16, 16, 16, 16)
+                }
+                imgvSongCover.layoutParams = params
+                imgvSongCover.scaleType = ImageView.ScaleType.CENTER_CROP
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    imgvSongCover.outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, 16f * resources.displayMetrics.density)
+                        }
+                    }
+                    imgvSongCover.clipToOutline = true
+                }
+            }
+        }
+
+        var currentAnalysisText = analysisText
+        txContent.text = currentAnalysisText
+        txContent.visibility = View.VISIBLE
+        txContent.gravity = Gravity.START or Gravity.TOP
+        txContent.movementMethod = ScrollingMovementMethod()
+        val contentParams = RelativeLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            addRule(RelativeLayout.BELOW, R.id.tx_dialog_title)
+            setMargins(16, 8, 16, 16)
+        }
+        txContent.layoutParams = contentParams
+
+        edtxDialog.visibility = View.VISIBLE
+        edtxDialog.setText("")
+        edtxDialog.hint = "Ask AI about this food..."
+        val edtxParams = RelativeLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            addRule(RelativeLayout.BELOW, R.id.tx_dialog_content)
+            setMargins(16, 8, 16, 16)
+        }
+        edtxDialog.layoutParams = edtxParams
+
+        llButtons.visibility = View.VISIBLE
+        btnOk.visibility = View.VISIBLE
+        btnRecalculate.visibility = View.VISIBLE
+        btnRecalculate.text = "Ask AI"
+        imgbtnShare.visibility = View.VISIBLE
+        btnCancel.visibility = View.GONE
+
+        val buttonsParams = RelativeLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            addRule(RelativeLayout.BELOW, R.id.edtx_dialog)
+            addRule(RelativeLayout.CENTER_HORIZONTAL)
+            setMargins(8, 8, 8, 8)
+        }
+        llButtons.layoutParams = buttonsParams
+
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        btnRecalculate.setOnClickListener {
+            val userQuery = edtxDialog.text.toString().trim()
+            if (userQuery.isNotEmpty()) {
+                val pbFoodLoading = findViewById<ProgressBar>(R.id.pb_food_loading)
+                pbFoodLoading?.visibility = View.VISIBLE
+                makeToast(applicationContext, "Asking AI about this food...")
+
+                lifecycleScope.launch {
+                    try {
+                        val prompt = "Food analysis context:\n$currentAnalysisText\n\nUser question: $userQuery\n\nProvide a helpful, clear, and informative answer to the user's question regarding this food."
+                        val aiAnswer = callGeminiTextApi(prompt)
+                        pbFoodLoading?.visibility = View.GONE
+
+                        if (!aiAnswer.isNullOrEmpty()) {
+                            currentAnalysisText = "$currentAnalysisText\n\n💬 Q: $userQuery\n🤖 A: $aiAnswer"
+                            txContent.text = currentAnalysisText
+                            edtxDialog.setText("")
+                            makeToast(applicationContext, "AI answered your question!")
+                        } else {
+                            makeToast(applicationContext, "AI could not generate an answer.")
+                        }
+                    } catch (ex: Exception) {
+                        pbFoodLoading?.visibility = View.GONE
+                        makeToast(applicationContext, "Error asking AI: ${ex.message}")
+                    }
+                }
+            } else {
+                makeToast(applicationContext, "Please type a question for AI.")
+            }
+        }
+
+        btnOk.setOnClickListener {
+            finish()
         }
     }
 

@@ -360,6 +360,20 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"/>
 
+        <Button
+            android:id="@+id/btn_dialog_recalculate"
+            style="?attr/materialButtonOutlinedStyle"
+            android:text="Recalculate"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:foreground="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:visibility="gone"
+            tools:ignore="HardcodedText" />
+
         <ImageButton
             android:id="@+id/imgbtn_dialog_share"
             android:layout_width="48dp"
