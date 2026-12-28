@@ -59,7 +59,7 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.13"
-     //   buildPython("python3")
+        buildPython("/Users/administrator/opt/anaconda3/envs/py313/bin/python3.13")
 
         pip {
             install("ntscraper")

@@ -59,11 +59,13 @@ class SpeedService : Service() {
         }
 
         // Initialize maxSpeed from persistence on start
+        NewAppWidget.checkAndHandleDailyReset(applicationContext)
         val sharedPreferences = getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
         maxSpeed = sharedPreferences.getInt("maxSpeedToday", 0)
     }
 
     private fun onLocationChanged(location: Location) {
+        NewAppWidget.checkAndHandleDailyReset(applicationContext)
         val speedKmh = if (location.hasSpeed() && location.speed > 0f) {
             (location.speed * 3.6).toInt()
         } else {

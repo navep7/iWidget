@@ -53,6 +53,8 @@ class TimeChangedReceiver : BroadcastReceiver() {
 
             Log.d("TimeChangedReceiver", "Time tick: ${calendar.get(Calendar.HOUR_OF_DAY)}:$currentMin")
 
+            NewAppWidget.checkAndHandleDailyReset(context)
+
             // Periodically refresh the widget UI on minute ticks to keep activity recognition,
             // step counters, and active state duration fresh regardless of wallpaper auto-change interval.
             try {

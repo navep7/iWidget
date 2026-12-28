@@ -274,6 +274,8 @@ class StepsService : Service() {
             override fun onSensorChanged(event: SensorEvent) {
                 if (!presentActivityState.equals("TRAVEL")) {
 
+                    NewAppWidget.checkAndHandleDailyReset(applicationContext)
+
                     stepsToday++
 
                     if (!ismActInitialized()) {
@@ -282,8 +284,6 @@ class StepsService : Service() {
                     }
 
                     sharedPreferencesEditor.putLong("last_step_timestamp", System.currentTimeMillis()).apply()
-
-
 
                     if (stepsToday < 10 && (presentActivityState == "WALKING" || presentActivityState == "RUNNING")) {
                         remoteViews?.setTextViewText(
@@ -341,6 +341,8 @@ class StepsService : Service() {
                 Log.d("MY_APP", "$sensor - $accuracy")
             }
         }
+
+        NewAppWidget.checkAndHandleDailyReset(applicationContext)
 
         if (isSharedPreferencesInitialized())
             stepsToday = sharedPreferences.getInt(LocalDate.now().dayOfWeek.name, 0)

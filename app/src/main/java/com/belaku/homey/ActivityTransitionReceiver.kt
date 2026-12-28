@@ -33,6 +33,8 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
         val applicationContext = context.applicationContext
         val action = intent.action
 
+        NewAppWidget.checkAndHandleDailyReset(applicationContext)
+
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             if (ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) {
                 requestUpdates(applicationContext)

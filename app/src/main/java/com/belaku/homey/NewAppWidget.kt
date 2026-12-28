@@ -971,6 +971,8 @@ class NewAppWidget : AppWidgetProvider() {
         ensurePrefs(widgetContext)
         ensureStacks(widgetContext)
 
+        checkAndHandleDailyReset(widgetContext)
+
         val showConfigUI = sharedPreferences.getBoolean("showWallpaperConfigUI", false)
         remoteViews?.setViewVisibility(R.id.rl_wallpaper_config, if (showConfigUI) View.VISIBLE else View.GONE)
         if (showConfigUI) {
@@ -3147,6 +3149,21 @@ class NewAppWidget : AppWidgetProvider() {
             remoteViews?.setTextViewText(R.id.tx_runner, exp)
         }
 
+        fun loadSpeedData(context: Context) {
+            StepsService.speedData.clear()
+            val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
+            val days = listOf("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+            val currentDayName = LocalDate.now().dayOfWeek.name
+            val maxSpeedToday = prefs.getInt("maxSpeedToday", 0)
+            for (day in days) {
+                val speedVal = if (day == currentDayName) {
+                    maxSpeedToday
+                } else {
+                    prefs.getInt("SPEED_$day", 0)
+                }
+                StepsService.speedData.add(speedVal.toString())
+            }
+        }
 
         fun loadStepsData() {
             stepsData.clear()
@@ -3165,9 +3182,188 @@ class NewAppWidget : AppWidgetProvider() {
             }
         }
 
+        @Synchronized
+        fun checkAndHandleDailyReset(context: Context) {
+            val appContext = context.applicationContext
+            val prefs = appContext.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+
+            if (!isSharedPreferencesInitialized()) {
+                sharedPreferences = prefs
+                sharedPreferencesEditor = editor
+            }
+
+            val today = LocalDate.now()
+            val todayStr = today.toString()
+            val lastSavedDateStr = prefs.getString("lastSavedDate", null)
+
+            val c: Date = Calendar.getInstance().time
+            val dfDate = SimpleDateFormat("d", Locale.getDefault())
+            val dfMonth = SimpleDateFormat("MMM", Locale.getDefault())
+            val todayFormatted = dfDate.format(c) + " " + dfMonth.format(c)
+
+            if (lastSavedDateStr == null) {
+                editor.putString("lastSavedDate", todayStr)
+                editor.putString("fD", todayFormatted)
+                editor.apply()
+                formattedDate = todayFormatted
+                loadStepsData()
+                loadSpeedData(appContext)
+                return
+            }
+
+            if (lastSavedDateStr != todayStr) {
+                val prevDate = try { LocalDate.parse(lastSavedDateStr) } catch (_: Exception) { today.minusDays(1) }
+                val prevDayName = prevDate.dayOfWeek.name.uppercase(Locale.ROOT)
+                val newDayName = today.dayOfWeek.name.uppercase(Locale.ROOT)
+
+                // 1. SAVE YESTERDAY'S END-OF-DAY DATA
+                editor.putInt(prevDayName, stepsToday)
+
+                val currentMaxSpeed = prefs.getInt("maxSpeedToday", 0)
+                editor.putInt("SPEED_$prevDayName", currentMaxSpeed)
+
+                val nowRealtime = SystemClock.elapsedRealtime()
+                val currentActState = prefs.getString("presentActivityState", "STILL") ?: "STILL"
+
+                val stillChr = prefs.getLong("stillChr", 0L)
+                if (currentActState == "STILL" && stillChr != 0L) {
+                    val session = nowRealtime - stillChr
+                    val currentStillTotal = prefs.getLong("still_duration_noon", 0L)
+                    editor.putLong("still_duration_noon", currentStillTotal + session)
+                }
+
+                val walkChr = prefs.getLong("walkChr", 0L)
+                if (currentActState == "WALKING" && walkChr != 0L) {
+                    val session = nowRealtime - walkChr
+                    val prevWalkKey = "${prevDayName}_walk_duration"
+                    val currentWalkTotal = prefs.getLong(prevWalkKey, 0L)
+                    editor.putLong(prevWalkKey, currentWalkTotal + session)
+                }
+
+                val runChr = prefs.getLong("runChr", 0L)
+                if (currentActState == "RUNNING" && runChr != 0L) {
+                    val session = nowRealtime - runChr
+                    val prevRunKey = "${prevDayName}_run_duration"
+                    val currentRunTotal = prefs.getLong(prevRunKey, 0L)
+                    editor.putLong(prevRunKey, currentRunTotal + session)
+                }
+
+                val cycleChr = prefs.getLong("cycleChr", 0L)
+                if (currentActState == "CYCLING" && cycleChr != 0L) {
+                    val session = nowRealtime - cycleChr
+                    val prevCycleKey = "${prevDayName}_cycle_duration"
+                    val currentCycleTotal = prefs.getLong(prevCycleKey, 0L)
+                    editor.putLong(prevCycleKey, currentCycleTotal + session)
+                }
+
+                val speedChr = prefs.getLong("speedChr", 0L)
+                if (currentActState == "TRAVEL" && speedChr != 0L) {
+                    val session = nowRealtime - speedChr
+                    val prevTravelKey = "${prevDayName}_travel_duration"
+                    val currentTravelTotal = prefs.getLong(prevTravelKey, 0L)
+                    editor.putLong(prevTravelKey, currentTravelTotal + session)
+                }
+
+                // 2. RESET DATA FOR NEW DAY
+                stepsToday = 0
+                com.belaku.homey.Constants.stepsToday = 0
+                editor.putInt(newDayName, 0)
+
+                SpeedService.maxSpeed = 0
+                editor.putInt("maxSpeedToday", 0)
+                editor.putString("maxSpeedDate", todayStr)
+                editor.putInt("SPEED_$newDayName", 0)
+
+                editor.putInt("unlockCount", 0)
+                editor.putInt("waterCountToday", 0)
+                editor.putLong("still_duration_noon", 0L)
+
+                editor.putLong("stillChr", if (currentActState == "STILL") nowRealtime else 0L)
+                editor.putLong("walkChr", if (currentActState == "WALKING") nowRealtime else 0L)
+                editor.putLong("runChr", if (currentActState == "RUNNING") nowRealtime else 0L)
+                editor.putLong("cycleChr", if (currentActState == "CYCLING") nowRealtime else 0L)
+                if (currentActState == "TRAVEL") {
+                    editor.putLong("speedChr", nowRealtime)
+                    editor.putLong("speed_trip_start_time", nowRealtime)
+                } else {
+                    editor.putLong("speedChr", 0L)
+                }
+
+                editor.putLong("${newDayName}_walk_duration", 0L)
+                editor.putLong("${newDayName}_run_duration", 0L)
+                editor.putLong("${newDayName}_cycle_duration", 0L)
+                editor.putLong("${newDayName}_travel_duration", 0L)
+
+                for (i in arrayListHabits) {
+                    i.isChecked = false
+                }
+                if (isadapterHabitsInitialized()) {
+                    try { adapterHabits.notifyDataSetChanged() } catch (_: Exception) {}
+                }
+
+                // 3. WEEKLY RESET LOGIC (MONDAY MIDNIGHT)
+                if (today.dayOfWeek == java.time.DayOfWeek.MONDAY) {
+                    val days = listOf("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+                    for (day in days) {
+                        if (day != newDayName) {
+                            editor.putInt(day, 0)
+                            editor.putInt("SPEED_$day", 0)
+                            editor.putLong("${day}_walk_duration", 0L)
+                            editor.putLong("${day}_run_duration", 0L)
+                            editor.putLong("${day}_cycle_duration", 0L)
+                            editor.putLong("${day}_travel_duration", 0L)
+                        }
+                    }
+                    for (i in arrayListHabits) {
+                        i.isChecked = false
+                        editor.putBoolean("${i.name}StateSu", false)
+                        editor.putBoolean("${i.name}StateTu", false)
+                        editor.putBoolean("${i.name}StateW", false)
+                        editor.putBoolean("${i.name}StateTh", false)
+                        editor.putBoolean("${i.name}StateF", false)
+                        editor.putBoolean("${i.name}StateS", false)
+                    }
+                    if (isadapterHabitsInitialized()) {
+                        try { adapterHabits.notifyDataSetChanged() } catch (_: Exception) {}
+                    }
+                }
+
+                formattedDate = todayFormatted
+                editor.putString("lastSavedDate", todayStr)
+                editor.putString("fD", formattedDate)
+                editor.apply()
+
+                try { SetWallWorker.appUsageStats(appContext) } catch (_: Exception) {}
+
+                loadStepsData()
+                loadSpeedData(appContext)
+                if (isStepsAdapterInitialized()) {
+                    try { stepsAdapter.notifyDataSetChanged() } catch (_: Exception) {}
+                }
+
+                try {
+                    val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                    val componentName = ComponentName(appContext, NewAppWidget::class.java)
+                    val ids = appWidgetManager.getAppWidgetIds(componentName)
+                    if (ids.isNotEmpty()) {
+                        val updateIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+                            component = componentName
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                        }
+                        appContext.sendBroadcast(updateIntent)
+                        appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_activitystates)
+                        appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.stack_view_stocks)
+                    }
+                } catch (e: Exception) {
+                    Log.e("NewAppWidget", "Failed to refresh widget/stack on daily reset", e)
+                }
+            }
+        }
 
         @SuppressLint("ResourceAsColor")
         fun todaysDate(context: Context) {
+            checkAndHandleDailyReset(context)
 
             val c: Date = Calendar.getInstance().time
             val dfDate = SimpleDateFormat("d", Locale.getDefault())
@@ -3176,8 +3372,6 @@ class NewAppWidget : AppWidgetProvider() {
             val dayOfMonthText = dfDate.format(c)
             val dayOfMonth = dayOfMonthText.trim().toIntOrNull() ?: 0
 
-            // The old length-based branches left day 10 (and any unmatched value) with an
-            // empty suffix. A single when over the whole range covers every day.
             val postFixDate = when (dayOfMonth) {
                 1, 21, 31 -> "ˢᵗ"
                 2, 22 -> "ⁿᵈ"
@@ -3185,88 +3379,14 @@ class NewAppWidget : AppWidgetProvider() {
                 else -> "ᵗʰ"
             }
 
-            val now = LocalDate.now()
-            val dayName = now.dayOfWeek.name
-            val todayFormatted = dayOfMonthText + " " + dfMonth.format(c)
-
             if (!::formattedDate.isInitialized) {
-                formattedDate = todayFormatted
-                loadStepsData()
-            } else if (formattedDate != todayFormatted) {
-
-                for (i in arrayListHabits)
-                    i.isChecked = false
-
-                if (isadapterHabitsInitialized()) adapterHabits.notifyDataSetChanged()
-                // Midnight transition detected
-                appUsageStats(context)
-
-                // The rollover below writes to the lateinit editor; bail out if prefs are
-                // not ready yet instead of throwing UninitializedPropertyAccessException.
-                if (!isSharedPreferencesInitialized()) {
-                    formattedDate = todayFormatted
-                    loadStepsData()
-                    return
-                }
-
-                // 1. Ensure current count is saved to disk before resetting
-                sharedPreferencesEditor.putInt(dayName, stepsToday).apply()
-
-                // 2. Reset counter for the NEW day
-                stepsToday = 0
-                sharedPreferencesEditor.putInt(dayName, 0).apply()
-                sharedPreferencesEditor.putInt("unlockCount", 0).apply()
-                sharedPreferencesEditor.putInt("waterCountToday", 0).apply()
-
-                sharedPreferencesEditor.putInt("maxSpeedToday", 0).apply()
-                sharedPreferencesEditor.putString("maxSpeedDate", LocalDate.now().toString()).apply()
-
-                sharedPreferencesEditor.putLong("walkChr", 0L).apply()
-                sharedPreferencesEditor.putLong("runChr", 0L).apply()
-                sharedPreferencesEditor.putLong("cycleChr", 0L).apply()
-                sharedPreferencesEditor.putLong("${dayName}_walk_duration", 0L).apply()
-                sharedPreferencesEditor.putLong("${dayName}_run_duration", 0L).apply()
-                sharedPreferencesEditor.putLong("${dayName}_cycle_duration", 0L).apply()
-
-                // 3. Weekly reset logic (Monday)
-                if (now.dayOfWeek == java.time.DayOfWeek.MONDAY) {
-                    val days = listOf("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
-                    days.forEach { 
-                        sharedPreferencesEditor.putInt(it, 0)
-                        sharedPreferencesEditor.putInt("SPEED_$it", 0)
-                        sharedPreferencesEditor.putLong("${it}_walk_duration", 0L)
-                        sharedPreferencesEditor.putLong("${it}_run_duration", 0L)
-                        sharedPreferencesEditor.putLong("${it}_cycle_duration", 0L)
-                        sharedPreferencesEditor.putLong("${it}_travel_duration", 0L)
-                    }
-                    sharedPreferencesEditor.putLong("walkChr", 0L)
-                    sharedPreferencesEditor.putLong("runChr", 0L)
-                    sharedPreferencesEditor.putLong("cycleChr", 0L)
-                    sharedPreferencesEditor.apply()
-
-                    for (i in arrayListHabits) {
-                        i.isChecked = false
-                        sharedPreferencesEditor.putBoolean("${i.name}StateSu", false).apply()
-                        sharedPreferencesEditor.putBoolean("${i.name}StateTu", false).apply()
-                        sharedPreferencesEditor.putBoolean("${i.name}StateW", false).apply()
-                        sharedPreferencesEditor.putBoolean("${i.name}StateTh", false).apply()
-                        sharedPreferencesEditor.putBoolean("${i.name}StateF", false).apply()
-                        sharedPreferencesEditor.putBoolean("${i.name}StateS", false).apply()
-                    }
-                    if (isadapterHabitsInitialized()) adapterHabits.notifyDataSetChanged()
-                }
-
-                formattedDate = todayFormatted
-
-                // 4. Synchronize the history list and notify adapter
-                loadStepsData()
-                if (isStepsAdapterInitialized()) stepsAdapter.notifyDataSetChanged()
+                formattedDate = dayOfMonthText + " " + dfMonth.format(c)
             }
 
-
-            sharedPreferencesEditor.putBoolean("DateSet", true).apply()
-            sharedPreferencesEditor.putString("fD", formattedDate).apply()
-
+            if (isSharedPreferencesInitialized()) {
+                sharedPreferencesEditor.putBoolean("DateSet", true).apply()
+                sharedPreferencesEditor.putString("fD", formattedDate).apply()
+            }
 
             remoteViews?.setTextViewText(
                 R.id.tx_day_date,
@@ -3274,17 +3394,11 @@ class NewAppWidget : AppWidgetProvider() {
                         " " + formattedDate
             )
 
-
             greeting(context)
             remoteViews?.setTextViewText(R.id.tx_wish, "\t\t" + timelyWish)
-            /*  remoteViews?.setTextColor(R.id.tx_dot, primaryColor)
-            remoteViews?.setTextColor(R.id.tx_wish, primaryColor)
-             remoteViews?.setTextColor(R.id.tx_day_date, secondaryColor)
-             remoteViews?.setTextColor(R.id.clock, secondaryColor)*/
 
             try {
-
-                if (gpName.length > 0)
+                if (gpName.isNotEmpty())
                     remoteViews?.setTextViewText(
                         R.id.tx_myspace,
                         gpName.split(" ").get(0).substring(0, 1) + gpName.split(" ").get(1).substring(0, 1)
