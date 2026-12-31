@@ -78,9 +78,11 @@ import com.bumptech.glide.load.model.LazyHeaders
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 
 import java.security.MessageDigest
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.sin
+import kotlin.math.tan
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -625,6 +627,8 @@ class StepsService : Service() {
             sharedPreferencesEditor.putFloat("cityLng", lng.toFloat()).apply()
             sharedPreferencesEditor.putString("cityname", name).apply()
 
+            loadStaticStreetView(applicationContext, mLatLng)
+
             if (ismGoogleMapInitialized()) {
                 var icon: BitmapDescriptor? = null
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -659,87 +663,7 @@ class StepsService : Service() {
     }
 
 
-    fun loadStaticStreetView(applicationContext: Context, mLatLng: LatLng) {
-        val zoom = 18
-        val latRad = Math.toRadians(mLatLng.latitude)
-        val xtile = kotlin.math.floor((mLatLng.longitude + 180.0) / 360.0 * (1 shl zoom)).toInt()
-        val ytile = kotlin.math.floor((1.0 - Math.log(Math.tan(latRad) + 1.0 / Math.cos(latRad)) / Math.PI) / 2.0 * (1 shl zoom)).toInt()
 
-        val osmTileUrl = "https://tile.openstreetmap.org/$zoom/$xtile/$ytile.png"
-        val esriTileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$zoom/$ytile/$xtile"
-
-        val headers = LazyHeaders.Builder()
-            .addHeader("User-Agent", "HomeyApp/1.0 (${applicationContext.packageName})")
-            .build()
-
-        val osmGlideUrl = GlideUrl(osmTileUrl, headers)
-        val esriGlideUrl = GlideUrl(esriTileUrl, headers)
-
-        val tileTransform = MapMarkerTransformation(mLatLng, zoom, isTile = true)
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val streetBitmap = try {
-                    Glide.with(applicationContext)
-                        .asBitmap()
-                        .load(esriGlideUrl)
-                        .override(250, 250)
-                        .transform(tileTransform)
-                        .submit()
-                        .get()
-                } catch (_: Exception) {
-                    null
-                }
-
-                val mapBitmap = try {
-                    Glide.with(applicationContext)
-                        .asBitmap()
-                        .load(osmGlideUrl)
-                        .override(300, 300)
-                        .transform(tileTransform)
-                        .submit()
-                        .get()
-                } catch (_: Exception) {
-                    null
-                }
-
-                if (NewAppWidget.cachedStreetBitmap == null) {
-                    val loaded = NewAppWidget.loadStreetBitmapFromFile(applicationContext)
-                    if (loaded != null) {
-                        NewAppWidget.cachedStreetBitmap = loaded
-                    } else if (streetBitmap != null) {
-                        NewAppWidget.cachedStreetBitmap = streetBitmap
-                    }
-                }
-                NewAppWidget.cachedMapBitmap = mapBitmap
-
-                val displayStreetBitmap = NewAppWidget.cachedStreetBitmap ?: streetBitmap
-                if (displayStreetBitmap != null) {
-                    NewAppWidget.updateStreetBitmap(applicationContext, displayStreetBitmap)
-                }
-
-                val remoteViews = RemoteViews(applicationContext.packageName, R.layout.new_app_widget)
-                if (displayStreetBitmap != null) {
-                    remoteViews.setImageViewBitmap(R.id.imgv_street_icon, displayStreetBitmap)
-                }
-                if (mapBitmap != null) {
-                    remoteViews.setImageViewBitmap(R.id.imgv_map_icon, mapBitmap)
-                }
-
-                if (NewAppWidget.remoteViews != null) {
-                    if (displayStreetBitmap != null) NewAppWidget.remoteViews?.setImageViewBitmap(R.id.imgv_street_icon, displayStreetBitmap)
-                    if (mapBitmap != null) NewAppWidget.remoteViews?.setImageViewBitmap(R.id.imgv_map_icon, mapBitmap)
-                    appWidM?.updateAppWidget(newAppWidget, NewAppWidget.remoteViews)
-                } else {
-                    appWidM?.updateAppWidget(newAppWidget, remoteViews)
-                }
-            } catch (e: Exception) {
-                Log.e("StepsService", "Error loading widget static images", e)
-            }
-        }
-
-  //      MapsActivity().captureAndSetStreetWidgetBitmap()
-    }
 
 
     override fun onDestroy() {
@@ -790,6 +714,101 @@ class StepsService : Service() {
 
         fun ismLatLngInitialized(): Boolean {
             return ::mLatLng.isInitialized
+        }
+
+        fun loadStaticStreetView(applicationContext: Context, mLatLng: LatLng) {
+            val zoom = 16
+            val latRad = Math.toRadians(mLatLng.latitude)
+            val xtile = floor((mLatLng.longitude + 180.0) / 360.0 * (1 shl zoom)).toInt()
+            val ytile = floor((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / Math.PI) / 2.0 * (1 shl zoom)).toInt()
+
+            val osmTileUrl = "https://tile.openstreetmap.org/$zoom/$xtile/$ytile.png"
+            val esriStreetMapUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$zoom/$ytile/$xtile"
+            val esriImageryUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$zoom/$ytile/$xtile"
+
+            val headers = LazyHeaders.Builder()
+                .addHeader("User-Agent", "HomeyApp/1.0 (${applicationContext.packageName})")
+                .build()
+
+            val osmGlideUrl = GlideUrl(osmTileUrl, headers)
+            val esriStreetGlideUrl = GlideUrl(esriStreetMapUrl, headers)
+            val esriImageryGlideUrl = GlideUrl(esriImageryUrl, headers)
+
+            val tileTransform = MapMarkerTransformation(mLatLng, zoom, isTile = true)
+
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                try {
+                    val mapBitmap = try {
+                        Glide.with(applicationContext)
+                            .asBitmap()
+                            .load(esriStreetGlideUrl)
+                            .override(300, 300)
+                            .transform(tileTransform)
+                            .submit()
+                            .get()
+                    } catch (_: Exception) {
+                        try {
+                            Glide.with(applicationContext)
+                                .asBitmap()
+                                .load(osmGlideUrl)
+                                .override(300, 300)
+                                .transform(tileTransform)
+                                .submit()
+                                .get()
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+
+                    val streetBitmap = try {
+                        Glide.with(applicationContext)
+                            .asBitmap()
+                            .load(esriImageryGlideUrl)
+                            .override(250, 250)
+                            .transform(tileTransform)
+                            .submit()
+                            .get()
+                    } catch (_: Exception) {
+                        try {
+                            Glide.with(applicationContext)
+                                .asBitmap()
+                                .load(esriStreetGlideUrl)
+                                .override(250, 250)
+                                .transform(tileTransform)
+                                .submit()
+                                .get()
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+
+                    if (mapBitmap != null) {
+                        NewAppWidget.cachedMapBitmap = mapBitmap
+                        NewAppWidget.saveMapBitmapToFile(applicationContext, mapBitmap)
+                    }
+
+                    if (streetBitmap != null) {
+                        NewAppWidget.updateStreetBitmap(applicationContext, streetBitmap)
+                    }
+
+                    val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
+                    val componentName = ComponentName(applicationContext, NewAppWidget::class.java)
+                    val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
+
+                    if (appWidgetIds != null && appWidgetIds.isNotEmpty()) {
+                        val views = NewAppWidget.remoteViews ?: RemoteViews(applicationContext.packageName, R.layout.new_app_widget)
+                        if (mapBitmap != null) {
+                            views.setImageViewBitmap(R.id.imgv_map_icon, mapBitmap)
+                        }
+                        if (NewAppWidget.cachedStreetBitmap != null) {
+                            views.setImageViewBitmap(R.id.imgv_street_icon, NewAppWidget.cachedStreetBitmap)
+                        }
+                        appWidgetManager.updateAppWidget(appWidgetIds, views)
+                    }
+                } catch (e: Exception) {
+                    Log.e("StepsService", "Error loading widget static images", e)
+                }
+            }
         }
 
 

@@ -236,27 +236,28 @@ class NewAppWidget : AppWidgetProvider() {
         if (cachedStreetBitmap == null) {
             cachedStreetBitmap = loadStreetBitmapFromFile(context)
         }
-        if (cachedStreetBitmap == null) {
-            val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
-            val savedLat = prefs.getFloat("cityLat", 0f).toDouble()
-            val savedLng = prefs.getFloat("cityLng", 0f).toDouble()
-            val savedCity = prefs.getString("cityname", "") ?: ""
-            if (savedLat != 0.0 && savedLng != 0.0) {
-                if (cityname.isBlank()) cityname = savedCity
-                if (!ismLatLngInitialized()) {
-                    StepsService.mLatLng = LatLng(savedLat, savedLng)
-                }
-                try {
-                    StepsService().loadStaticStreetView(context, StepsService.mLatLng)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error loading static street view from saved location", e)
-                }
-            } else if (ismLatLngInitialized()) {
-                try {
-                    StepsService().loadStaticStreetView(context, StepsService.mLatLng)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error loading static street view from mLatLng", e)
-                }
+        if (cachedMapBitmap == null) {
+            cachedMapBitmap = loadMapBitmapFromFile(context)
+        }
+        val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
+        val savedLat = prefs.getFloat("cityLat", 0f).toDouble()
+        val savedLng = prefs.getFloat("cityLng", 0f).toDouble()
+        val savedCity = prefs.getString("cityname", "") ?: ""
+        if (savedLat != 0.0 && savedLng != 0.0) {
+            if (cityname.isBlank()) cityname = savedCity
+            if (!ismLatLngInitialized()) {
+                StepsService.mLatLng = LatLng(savedLat, savedLng)
+            }
+            try {
+                StepsService.loadStaticStreetView(context, StepsService.mLatLng)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error loading static street view from saved location", e)
+            }
+        } else if (ismLatLngInitialized()) {
+            try {
+                StepsService.loadStaticStreetView(context, StepsService.mLatLng)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error loading static street view from mLatLng", e)
             }
         }
         if (cachedStreetBitmap != null) {
@@ -810,7 +811,7 @@ class NewAppWidget : AppWidgetProvider() {
 
 
             if (cityname.isNotBlank() && ismLatLngInitialized())
-                StepsService().loadStaticStreetView(widgetContext, StepsService.mLatLng)
+                StepsService.loadStaticStreetView(widgetContext, StepsService.mLatLng)
 
             // tempC may still be empty before the first weather response; split()[0] on an
             // empty string yields "" and rendered a stray "° " label.
@@ -2787,6 +2788,29 @@ class NewAppWidget : AppWidgetProvider() {
                 } else null
             } catch (e: Exception) {
                 Log.e("NewAppWidget", "Error loading street bitmap from file", e)
+                null
+            }
+        }
+
+        fun saveMapBitmapToFile(context: Context, bitmap: Bitmap) {
+            try {
+                val file = java.io.File(context.filesDir, "map_icon.png")
+                java.io.FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            } catch (e: Exception) {
+                Log.e("NewAppWidget", "Error saving map bitmap to file", e)
+            }
+        }
+
+        fun loadMapBitmapFromFile(context: Context): Bitmap? {
+            return try {
+                val file = java.io.File(context.filesDir, "map_icon.png")
+                if (file.exists()) {
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+                } else null
+            } catch (e: Exception) {
+                Log.e("NewAppWidget", "Error loading map bitmap from file", e)
                 null
             }
         }
