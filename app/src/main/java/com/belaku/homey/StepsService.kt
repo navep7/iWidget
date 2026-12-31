@@ -160,9 +160,10 @@ class StepsService : Service() {
                     val speedInMps = location.speed // Speed in meters/second
 
                     // Convert to km/h
-                    speedInKmph = (speedInMps * 3.6).toInt()
+                    val rawSpeed = (speedInMps * 3.6).toInt()
+                    speedInKmph = if (rawSpeed > 180) 0 else rawSpeed
 
-                    if (speedInKmph >= 18 && presentActivityState != "TRAVEL" && presentActivityState != "WALKING" && presentActivityState != "RUNNING") {
+                    if (speedInKmph in 18..180 && presentActivityState != "TRAVEL" && presentActivityState != "WALKING" && presentActivityState != "RUNNING") {
                         switchToTravelState(applicationContext)
                     }
                 }

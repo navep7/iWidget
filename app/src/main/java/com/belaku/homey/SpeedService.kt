@@ -21,6 +21,7 @@ class SpeedService : Service() {
 
     companion object {
         var maxSpeed = 0
+        const val MAX_REASONABLE_SPEED_KMH = 180
     }
 
     private lateinit var fusedLocationClient: FusedLocationProviderClient
@@ -61,25 +62,45 @@ class SpeedService : Service() {
         // Initialize maxSpeed from persistence on start
         NewAppWidget.checkAndHandleDailyReset(applicationContext)
         val sharedPreferences = getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
-        maxSpeed = sharedPreferences.getInt("maxSpeedToday", 0)
+        val storedMax = sharedPreferences.getInt("maxSpeedToday", 0)
+        if (storedMax > MAX_REASONABLE_SPEED_KMH) {
+            maxSpeed = 0
+            sharedPreferences.edit().putInt("maxSpeedToday", 0).apply()
+        } else {
+            maxSpeed = storedMax
+        }
     }
 
     private fun onLocationChanged(location: Location) {
         NewAppWidget.checkAndHandleDailyReset(applicationContext)
-        val speedKmh = if (location.hasSpeed() && location.speed > 0f) {
+
+        // Ignore inaccurate location fixes (accuracy > 50 meters)
+        if (location.hasAccuracy() && location.accuracy > 50f) {
+            return
+        }
+
+        val rawSpeedKmh = if (location.hasSpeed() && location.speed > 0f) {
             (location.speed * 3.6).toInt()
         } else {
             val prev = lastLocation
             if (prev != null && location.time > prev.time) {
-                val distanceMeters = location.distanceTo(prev)
+                val prevAccOk = !prev.hasAccuracy() || prev.accuracy <= 30f
+                val currAccOk = !location.hasAccuracy() || location.accuracy <= 30f
                 val timeSeconds = (location.time - prev.time) / 1000.0
-                if (timeSeconds > 0) {
-                    val speedMps = distanceMeters / timeSeconds
-                    (speedMps * 3.6).toInt()
+
+                if (prevAccOk && currAccOk && timeSeconds >= 2.0) {
+                    val distanceMeters = location.distanceTo(prev)
+                    if (distanceMeters >= 5.0) {
+                        val speedMps = distanceMeters / timeSeconds
+                        (speedMps * 3.6).toInt()
+                    } else 0
                 } else 0
             } else 0
         }
+
         lastLocation = location
+
+        val speedKmh = if (rawSpeedKmh > MAX_REASONABLE_SPEED_KMH) 0 else rawSpeedKmh
         updateSpeed(speedKmh)
     }
 
@@ -87,15 +108,21 @@ class SpeedService : Service() {
         val sharedPreferences = applicationContext.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
         val sharedPreferencesEditor = sharedPreferences.edit()
         
-        // Save current speed so Widget and ActivityTransitionReceiver can check it
-        sharedPreferencesEditor.putInt("current_speed", speedKmh)
-        
-        // Note: Date-based reset of maxSpeedToday and weekly archival are handled 
-        // centrally in NewAppWidget.todaysDate() to avoid race conditions. 
-        maxSpeed = sharedPreferences.getInt("maxSpeedToday", 0)
+        val safeSpeed = if (speedKmh > MAX_REASONABLE_SPEED_KMH) 0 else speedKmh
 
-        if (speedKmh > maxSpeed) {
-            maxSpeed = speedKmh
+        // Save current speed so Widget and ActivityTransitionReceiver can check it
+        sharedPreferencesEditor.putInt("current_speed", safeSpeed)
+        
+        // Sanitize maxSpeedToday if corrupt
+        var storedMax = sharedPreferences.getInt("maxSpeedToday", 0)
+        if (storedMax > MAX_REASONABLE_SPEED_KMH) {
+            storedMax = 0
+            sharedPreferencesEditor.putInt("maxSpeedToday", 0)
+        }
+        maxSpeed = storedMax
+
+        if (safeSpeed in 1..MAX_REASONABLE_SPEED_KMH && safeSpeed > maxSpeed) {
+            maxSpeed = safeSpeed
             sharedPreferencesEditor.putInt("maxSpeedToday", maxSpeed)
             val dayName = LocalDate.now().dayOfWeek.name
             sharedPreferencesEditor.putInt("SPEED_$dayName", maxSpeed)
@@ -105,7 +132,7 @@ class SpeedService : Service() {
         // Notify widget to update. NewAppWidget will read values from SharedPreferences.
         val updateIntent = Intent(applicationContext, NewAppWidget::class.java)
         updateIntent.action = "ACTION_UPDATE_SPEED"
-        updateIntent.putExtra("EXTRA_SPEED", speedKmh.toDouble())
+        updateIntent.putExtra("EXTRA_SPEED", safeSpeed.toDouble())
         sendBroadcast(updateIntent)
     }
 

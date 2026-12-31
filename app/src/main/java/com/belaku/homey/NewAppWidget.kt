@@ -1154,7 +1154,9 @@ class NewAppWidget : AppWidgetProvider() {
 
 
             remoteViews?.setImageViewResource(R.id.imgv_activity_state, R.drawable.in_a_vehicle)
-            remoteViews?.setTextViewText(R.id.tx_act_count, sharedPreferences.getInt("current_speed", 0).toString())
+            val currentSpeedVal = sharedPreferences.getInt("current_speed", 0)
+            val safeCurrentSpeed = if (currentSpeedVal > 180) 0 else currentSpeedVal
+            remoteViews?.setTextViewText(R.id.tx_act_count, safeCurrentSpeed.toString())
             remoteViews?.setViewVisibility(R.id.rl_still, View.GONE)
             remoteViews?.setViewVisibility(R.id.tx_act_plus, View.GONE)
             remoteViews?.setViewVisibility(R.id.rl_active, View.GONE)
@@ -1167,8 +1169,9 @@ class NewAppWidget : AppWidgetProvider() {
 
         remoteViews?.setTextViewText(R.id.tx_speed, speedReading)
         val maxSpeed = sharedPreferences.getInt("maxSpeedToday", 0)
-        if (maxSpeed > 0)
-            remoteViews?.setTextViewText(R.id.tx_max_speed, maxSpeed.toString())
+        val safeMaxSpeed = if (maxSpeed > 180) 0 else maxSpeed
+        if (safeMaxSpeed > 0)
+            remoteViews?.setTextViewText(R.id.tx_max_speed, safeMaxSpeed.toString())
 
 
 
@@ -1869,7 +1872,8 @@ class NewAppWidget : AppWidgetProvider() {
 
                 "ACTION_UPDATE_SPEED" -> {
                     val speed = intent.getDoubleExtra("EXTRA_SPEED", 0.0)
-                    val speedInt = Math.round(speed).toInt()
+                    var speedInt = Math.round(speed).toInt()
+                    if (speedInt > 180) speedInt = 0
                     speedReading = speedInt.toString()
                     if (isSharedPreferencesInitialized()) {
                         sharedPreferencesEditor.putInt("current_speed", speedInt).apply()
@@ -3154,12 +3158,14 @@ class NewAppWidget : AppWidgetProvider() {
             val prefs = context.getSharedPreferences("UserPreferences", Context.MODE_PRIVATE)
             val days = listOf("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
             val currentDayName = LocalDate.now().dayOfWeek.name
-            val maxSpeedToday = prefs.getInt("maxSpeedToday", 0)
+            val rawMaxSpeedToday = prefs.getInt("maxSpeedToday", 0)
+            val maxSpeedToday = if (rawMaxSpeedToday > 180) 0 else rawMaxSpeedToday
             for (day in days) {
                 val speedVal = if (day == currentDayName) {
                     maxSpeedToday
                 } else {
-                    prefs.getInt("SPEED_$day", 0)
+                    val s = prefs.getInt("SPEED_$day", 0)
+                    if (s > 180) 0 else s
                 }
                 StepsService.speedData.add(speedVal.toString())
             }
@@ -3645,8 +3651,10 @@ class NewAppWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.rl_active, View.GONE)
                 rv.setViewVisibility(R.id.rl_speed, View.VISIBLE)
 
-                val currentSpeed = prefs.getInt("current_speed", 0)
-                val maxSpeed = prefs.getInt("maxSpeedToday", 0)
+                val rawCurrentSpeed = prefs.getInt("current_speed", 0)
+                val currentSpeed = if (rawCurrentSpeed > 180) 0 else rawCurrentSpeed
+                val rawMaxSpeed = prefs.getInt("maxSpeedToday", 0)
+                val maxSpeed = if (rawMaxSpeed > 180) 0 else rawMaxSpeed
                 val isTravel = presentActivityState == "TRAVEL"
                 val speedChrActive = prefs.getLong("speedChr", 0L)
                 val speedBase = getSafeChronometerBase(speedChrActive, 0L, isTravel)

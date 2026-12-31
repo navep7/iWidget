@@ -229,20 +229,21 @@
             android:contentDescription="Record Audio" />
 
         <ImageButton
-            android:id="@+id/menu2_imgbtn4"
+            android:id="@+id/menu2_imgbtn_cabfare"
             android:layout_width="50dp"
             android:layout_height="50dp"
             android:layout_margin="10dp"
+            android:src="@android:drawable/ic_menu_directions"
             android:background="@drawable/rounded_corner_gray"
             android:foreground="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:scaleType="fitXY"
             android:padding="10dp"
-            android:contentDescription="Slot 4" />
+            android:contentDescription="Cab Fare Estimates" />
 
         <ImageButton
-            android:id="@+id/menu2_imgbtn5"
+            android:id="@+id/menu2_imgbtn_shoppingcart"
             android:layout_width="50dp"
             android:layout_height="50dp"
             android:layout_margin="10dp"
@@ -255,6 +256,102 @@
             android:contentDescription="Slot 5" />
 
     </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ll_cabfare_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/tx_dialog_title"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Select Source &amp; Destination:"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="@android:color/white"
+            android:textStyle="bold"
+            tools:ignore="HardcodedText" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/edtx_cab_source"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/rounded_corner_gray"
+                android:hint="Source (e.g. Current Location)..."
+                android:padding="10dp"
+                android:textColor="@android:color/white"
+                android:textColorHint="#999999"
+                android:textSize="14sp"
+                tools:ignore="HardcodedText" />
+
+            <ImageButton
+                android:id="@+id/btn_use_current_location"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/rounded_corner_gray"
+                android:contentDescription="My Location"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/location"
+                tools:ignore="ContentDescription" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/edtx_cab_destination"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/rounded_corner_gray"
+            android:hint="Destination (e.g. Koramangala / Airport)..."
+            android:padding="10dp"
+            android:textColor="@android:color/white"
+            android:textColorHint="#999999"
+            android:textSize="14sp"
+            tools:ignore="HardcodedText" />
+
+        <Button
+            android:id="@+id/btn_check_cab_estimates"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:foreground="?attr/selectableItemBackground"
+            android:text="Check Estimates"
+            android:textColor="@android:color/white"
+            android:textStyle="bold"
+            tools:ignore="HardcodedText" />
+
+        <ProgressBar
+            android:id="@+id/pb_cab_loading"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_cab_estimates"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:clipToPadding="false"
+            android:visibility="gone"
+            tools:listitem="@layout/item_cab_estimate" />
+
     </LinearLayout>
 
 
