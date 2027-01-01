@@ -177,6 +177,10 @@ class NotificationService : NotificationListenerService(), TextToSpeech.OnInitLi
 
         if (packageName == applicationContext.packageName) return
 
+        if (packageName == "com.spotify.music") {
+            handleSpotifyNotification(sbn)
+        }
+
         val notificationKey = "${packageName}_${sbn.id}_${sbn.postTime}"
         val currentTime = System.currentTimeMillis()
         if (notificationKey == lastProcessedKey && (currentTime - lastProcessedTime) < 1000) {
@@ -206,6 +210,86 @@ class NotificationService : NotificationListenerService(), TextToSpeech.OnInitLi
             synchronized(speechQueue) {
                 speakText(appName)
             }
+        }
+    }
+
+    private fun handleSpotifyNotification(sbn: StatusBarNotification) {
+        try {
+            val extras = sbn.notification.extras
+            val title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()
+            val text = extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
+            val subText = extras.getCharSequence(android.app.Notification.EXTRA_SUB_TEXT)?.toString()
+                ?: extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)?.toString()
+
+            var isPlaying = false
+            val mediaSessionManager = getSystemService(MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+            if (mediaSessionManager != null) {
+                try {
+                    val componentName = ComponentName(this, NotificationService::class.java)
+                    val controllers = mediaSessionManager.getActiveSessions(componentName)
+                    val spotifyController = controllers.firstOrNull { it.packageName == "com.spotify.music" }
+                    if (spotifyController != null) {
+                        isPlaying = spotifyController.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+                    }
+                } catch (e: Exception) {
+                    Log.d("NoteServiceLOG", "Error checking Spotify session state: ${e.message}")
+                }
+            }
+
+            var bitmap: android.graphics.Bitmap? = null
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                val largeIcon = sbn.notification.getLargeIcon()
+                if (largeIcon != null) {
+                    val drawable = largeIcon.loadDrawable(this)
+                    if (drawable is android.graphics.drawable.BitmapDrawable) {
+                        bitmap = drawable.bitmap
+                    } else if (drawable != null) {
+                        bitmap = android.graphics.Bitmap.createBitmap(
+                            drawable.intrinsicWidth.coerceAtLeast(1),
+                            drawable.intrinsicHeight.coerceAtLeast(1),
+                            android.graphics.Bitmap.Config.ARGB_8888
+                        )
+                        val canvas = android.graphics.Canvas(bitmap)
+                        drawable.setBounds(0, 0, canvas.width, canvas.height)
+                        drawable.draw(canvas)
+                    }
+                }
+            }
+            if (bitmap == null) {
+                @Suppress("DEPRECATION")
+                bitmap = extras.getParcelable(android.app.Notification.EXTRA_LARGE_ICON) as? android.graphics.Bitmap
+            }
+
+            if (bitmap != null) {
+                try {
+                    val coverFile = java.io.File(cacheDir, "spotify_cover.jpg")
+                    java.io.FileOutputStream(coverFile).use { out ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+                    }
+                    NewAppWidget.cachedSpotifyBitmap = bitmap
+                } catch (e: Exception) {
+                    Log.e("NoteServiceLOG", "Error saving spotify cover: ${e.message}")
+                }
+            }
+
+            val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
+            val editor = prefs.edit()
+            if (!title.isNullOrBlank()) editor.putString("spotify_track", title)
+            if (!text.isNullOrBlank()) editor.putString("spotify_artist", text)
+            if (!subText.isNullOrBlank()) editor.putString("spotify_album", subText)
+            editor.putBoolean("spotify_is_playing", isPlaying)
+            editor.apply()
+
+            val intent = Intent("ACTION_SPOTIFY_UPDATE").apply {
+                setPackage(applicationContext.packageName)
+                putExtra("track", title)
+                putExtra("artist", text)
+                putExtra("album", subText)
+                putExtra("playing", isPlaying)
+            }
+            sendBroadcast(intent)
+        } catch (e: Exception) {
+            Log.e("NoteServiceLOG", "Error handling Spotify notification", e)
         }
     }
 

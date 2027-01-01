@@ -570,13 +570,13 @@ class StepsService : Service() {
     private fun formatPlaceName(address: android.location.Address?): String {
         if (address == null) return "remoteAreaMaybe!"
         val subLoc = address.subLocality?.trim()
-        val loc = address.locality?.trim() ?: address.subAdminArea?.trim() ?: address.adminArea?.trim()
+        val loc = address.locality?.trim()
 
         return when {
             !subLoc.isNullOrBlank() && !loc.isNullOrBlank() && !subLoc.equals(loc, ignoreCase = true) -> "$subLoc, $loc"
             !subLoc.isNullOrBlank() -> subLoc
             !loc.isNullOrBlank() -> loc
-            else -> address.thoroughfare?.trim() ?: "remoteAreaMaybe!"
+            else -> address.thoroughfare?.trim() ?: address.subAdminArea?.trim() ?: address.adminArea?.trim() ?: "remoteAreaMaybe!"
         }
     }
 

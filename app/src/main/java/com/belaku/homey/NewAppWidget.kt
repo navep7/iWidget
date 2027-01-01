@@ -57,6 +57,7 @@ import android.text.Html
 import android.util.DisplayMetrics
 import android.util.Log
 import android.widget.Toast
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
@@ -1248,7 +1249,91 @@ class NewAppWidget : AppWidgetProvider() {
         val spkServiceRunning = sharedPreferences.getBoolean("SPKSERVICE", false)
         applyTimeAnnouncementState(spkServiceRunning, ColorUtil().isColorDark(primaryColor))
 
-        if (ispDataListInitialized() && songIndex >= 0 && pDatalistSongs.size > songIndex) {
+        val isLocalPlaying = boolMusicServiceRunning || (mMediaPlayer?.isPlaying == true)
+        val spotifyInstalled = isSpotifyInstalled(widgetContext)
+
+        if (isLocalPlaying && ispDataListInitialized() && songIndex >= 0 && pDatalistSongs.size > songIndex) {
+            val song = pDatalistSongs[songIndex]
+            remoteViews?.setTextViewText(
+                R.id.tx_music_details,
+                song.title + " | " + song.album.title + " | " + song.artist.name
+            )
+            val albumArtPath = song.album.cover
+            if (!albumArtPath.isNullOrBlank() && isAppWidgetIdsInitialized()) {
+                try {
+                    Picasso.get()
+                        .load(albumArtPath)
+                        .into(remoteViews!!, R.id.imgbtn_albumcover, i_appWidgetIds)
+                } catch (e: Exception) {
+                    Log.e(TAG, "album art load failed", e)
+                    remoteViews?.setImageViewResource(R.id.imgbtn_albumcover, R.drawable.launch)
+                }
+            } else {
+                remoteViews?.setImageViewResource(R.id.imgbtn_albumcover, R.drawable.launch)
+            }
+
+            mMediaPlayer?.let {
+                if (it.isPlaying)
+                    remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.pause_m)
+                else remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.play_m)
+            }
+
+            val musicIntent = Intent(widgetContext, MusicActivity::class.java).putExtra("songIndex", songIndex)
+            val pIntent = PendingIntent.getActivity(widgetContext, 2, musicIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            remoteViews?.setOnClickPendingIntent(R.id.rl_player, pIntent)
+
+        } else if (spotifyInstalled) {
+            val spTrack = sharedPreferences.getString("spotify_track", null)
+            val spArtist = sharedPreferences.getString("spotify_artist", null)
+            val spAlbum = sharedPreferences.getString("spotify_album", null)
+            val spIsPlaying = sharedPreferences.getBoolean("spotify_is_playing", false)
+
+            val detailsText = when {
+                !spTrack.isNullOrBlank() && !spArtist.isNullOrBlank() && !spAlbum.isNullOrBlank() ->
+                    "$spTrack | $spAlbum | $spArtist"
+                !spTrack.isNullOrBlank() && !spArtist.isNullOrBlank() ->
+                    "$spTrack | $spArtist"
+                !spTrack.isNullOrBlank() -> spTrack
+                else -> "Spotify | Tap to play"
+            }
+            remoteViews?.setTextViewText(R.id.tx_music_details, detailsText)
+
+            if (spIsPlaying) {
+                remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.pause_m)
+            } else {
+                remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.play_m)
+            }
+
+            val bitmap = cachedSpotifyBitmap ?: run {
+                val coverFile = java.io.File(widgetContext.cacheDir, "spotify_cover.jpg")
+                if (coverFile.exists()) {
+                    try {
+                        val b = android.graphics.BitmapFactory.decodeFile(coverFile.absolutePath)
+                        cachedSpotifyBitmap = b
+                        b
+                    } catch (_: Exception) { null }
+                } else null
+            }
+
+            if (bitmap != null) {
+                remoteViews?.setImageViewBitmap(R.id.imgbtn_albumcover, bitmap)
+            } else {
+                remoteViews?.setImageViewResource(R.id.imgbtn_albumcover, R.drawable.media)
+            }
+
+            val spotifyLaunchIntent = widgetContext.packageManager.getLaunchIntentForPackage("com.spotify.music")
+            if (spotifyLaunchIntent != null) {
+                spotifyLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val pendingSpotify = PendingIntent.getActivity(
+                    widgetContext, 2,
+                    spotifyLaunchIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                remoteViews?.setOnClickPendingIntent(R.id.rl_player, pendingSpotify)
+                remoteViews?.setOnClickPendingIntent(R.id.tx_music_details, pendingSpotify)
+                remoteViews?.setOnClickPendingIntent(R.id.imgbtn_albumcover, pendingSpotify)
+            }
+        } else if (ispDataListInitialized() && songIndex >= 0 && pDatalistSongs.size > songIndex) {
             val song = pDatalistSongs[songIndex]
             remoteViews?.setTextViewText(
                 R.id.tx_music_details,
@@ -1900,6 +1985,29 @@ class NewAppWidget : AppWidgetProvider() {
                         appWidM.notifyAppWidgetViewDataChanged(i_appWidgetIds, R.id.stack_view_activitystates)
                     }
                 }
+
+                "com.spotify.music.metadatachanged",
+                "com.spotify.music.playbackstatechanged",
+                "com.spotify.music.queuechanged",
+                "ACTION_SPOTIFY_UPDATE" -> {
+                    ensurePrefs(context)
+                    val track = intent.getStringExtra("track")
+                    val artist = intent.getStringExtra("artist")
+                    val album = intent.getStringExtra("album")
+                    if (intent.hasExtra("playing")) {
+                        val isPlaying = intent.getBooleanExtra("playing", false)
+                        sharedPreferencesEditor.putBoolean("spotify_is_playing", isPlaying).apply()
+                    }
+                    if (!track.isNullOrBlank()) {
+                        sharedPreferencesEditor.putString("spotify_track", track).apply()
+                    }
+                    if (!artist.isNullOrBlank()) {
+                        sharedPreferencesEditor.putString("spotify_artist", artist).apply()
+                    }
+                    if (!album.isNullOrBlank()) {
+                        sharedPreferencesEditor.putString("spotify_album", album).apply()
+                    }
+                }
             }
 
             // Standard AppWidgetProvider handling
@@ -2243,15 +2351,13 @@ class NewAppWidget : AppWidgetProvider() {
                 }
             }
             PLAYPAUSE_CLICK -> {
-                if (boolMusicServiceRunning) {
+                if (boolMusicServiceRunning || (mMediaPlayer?.isPlaying == true)) {
                     try {
                         mMediaPlayer?.let {
                             if (it.isPlaying) {
                                 it.pause()
                                 remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.play_m)
                             } else {
-                                // Previously also launched MusicActivity here, which resumed the
-                                // existing player *and* started a second playback session.
                                 it.play()
                                 remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.pause_m)
                             }
@@ -2260,6 +2366,18 @@ class NewAppWidget : AppWidgetProvider() {
                         remoteViews?.setTextViewText(R.id.tx_runner, ex.message)
                         startMusicActivity(0)
                     }
+                } else if (isSpotifyInstalled(widgetContext)) {
+                    ensurePrefs(widgetContext)
+                    toggleSpotifyPlayback(widgetContext)
+                    val currentPlaying = sharedPreferences.getBoolean("spotify_is_playing", false)
+                    val newPlaying = !currentPlaying
+                    sharedPreferencesEditor.putBoolean("spotify_is_playing", newPlaying).apply()
+                    if (newPlaying) {
+                        remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.pause_m)
+                    } else {
+                        remoteViews?.setImageViewResource(R.id.imgbtn_playpause, R.drawable.play_m)
+                    }
+                    appWidM.updateAppWidget(newAppWidget, remoteViews)
                 } else {
                     startMusicActivity(songIndex)
                 }
@@ -3888,6 +4006,75 @@ class NewAppWidget : AppWidgetProvider() {
                 }
             }
             return false
+        }
+
+        var cachedSpotifyBitmap: Bitmap? = null
+
+        fun isSpotifyInstalled(context: Context): Boolean {
+            return try {
+                context.packageManager.getPackageInfo("com.spotify.music", 0)
+                true
+            } catch (e: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
+
+        fun toggleSpotifyPlayback(context: Context) {
+            try {
+                ensureCompanionInitialized(context)
+                if (!isSharedPreferencesInitialized()) {
+                    sharedPreferences = context.applicationContext
+                        .getSharedPreferences("UserPreferences", MODE_PRIVATE)
+                    sharedPreferencesEditor = sharedPreferences.edit()
+                }
+
+                var controlled = false
+
+                // 1. Try controlling Spotify via MediaSessionManager if an active MediaSession controller exists
+                val mediaSessionManager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+                if (mediaSessionManager != null) {
+                    try {
+                        val componentName = ComponentName(context, NotificationService::class.java)
+                        val controllers = mediaSessionManager.getActiveSessions(componentName)
+                        val spotifyController = controllers.firstOrNull { it.packageName == "com.spotify.music" }
+                        if (spotifyController != null) {
+                            val state = spotifyController.playbackState?.state
+                            if (state == android.media.session.PlaybackState.STATE_PLAYING) {
+                                spotifyController.transportControls.pause()
+                            } else {
+                                spotifyController.transportControls.play()
+                            }
+                            controlled = true
+                        }
+                    } catch (e: Exception) {
+                        Log.d("NewAppWidget", "MediaSessionManager query failed: ${e.message}")
+                    }
+                }
+
+                // 2. Fallback: Send a single targeted media key event sequence if no active MediaSession controller was found
+                if (!controlled) {
+                    val isPlaying = sharedPreferences.getBoolean("spotify_is_playing", false)
+                    val keyCode = if (isPlaying) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY
+                    val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
+                    val upEvent = KeyEvent(KeyEvent.ACTION_UP, keyCode)
+
+                    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                    if (audioManager != null && audioManager.isMusicActive) {
+                        audioManager.dispatchMediaKeyEvent(downEvent)
+                        audioManager.dispatchMediaKeyEvent(upEvent)
+                    } else {
+                        val mediaIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                            setPackage("com.spotify.music")
+                            putExtra(Intent.EXTRA_KEY_EVENT, downEvent)
+                        }
+                        context.sendOrderedBroadcast(mediaIntent, null)
+                        mediaIntent.putExtra(Intent.EXTRA_KEY_EVENT, upEvent)
+                        context.sendOrderedBroadcast(mediaIntent, null)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("NewAppWidget", "Error toggling Spotify playback", e)
+            }
         }
 
         private var appIndex: Int = 0
