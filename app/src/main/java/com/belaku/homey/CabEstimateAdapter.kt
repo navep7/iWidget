@@ -10,18 +10,21 @@ import androidx.recyclerview.widget.RecyclerView
 data class CabEstimate(
     val providerName: String,
     val categoryName: String,
-    val fareRange: String,
+    val exactFare: String,
     val minFare: Int,
     val etaMins: Int,
     val packageName: String,
     val fallbackIconRes: Int,
     val isInstalled: Boolean,
-    val deepLinkUri: String
-)
+    val deepLinkUris: List<String> = emptyList(),
+) {
+    val fareRange: String get() = exactFare
+    val deepLinkUri: String get() = deepLinkUris.firstOrNull() ?: ""
+}
 
 class CabEstimateAdapter(
     private val estimates: List<CabEstimate>,
-    private val onItemClick: (CabEstimate) -> Unit
+    private val onItemClick: (CabEstimate) -> Unit,
 ) : RecyclerView.Adapter<CabEstimateAdapter.ViewHolder>() {
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -45,7 +48,7 @@ class CabEstimateAdapter(
 
         holder.txCabName.text = item.providerName
         holder.txCabDetails.text = "${item.etaMins} mins away • ${item.categoryName}"
-        holder.txCabFare.text = item.fareRange
+        holder.txCabFare.text = item.exactFare
 
         if (item.isInstalled) {
             holder.txCabInstalledBadge.visibility = View.VISIBLE

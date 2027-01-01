@@ -140,6 +140,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Calendar
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -437,6 +438,10 @@ class DialogActivity : AppCompatActivity() {
                 "CabFare" -> {
                     window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     showCabFareContainer()
+                }
+                "UnlocksHistory" -> {
+                    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    showUnlocksHistoryContainer()
                 }
                 "Record" -> {
                     window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1109,12 +1114,17 @@ class DialogActivity : AppCompatActivity() {
             }
 
             val tvPrice = TextView(this).apply {
-                val diffPercent = if (stock.s_pprice != 0.0) (abs(stock.s_cprice - stock.s_pprice) / stock.s_pprice) * 100 else 0.0
-                text = "${stock.s_cprice} $ ${String.format("%.2f", diffPercent)}%"
+                val diff = stock.s_cprice - stock.s_pprice
+                val changeInt = Math.round(abs(diff)).toInt()
+                val diffPercent = if (stock.s_pprice != 0.0) (abs(diff) / stock.s_pprice) * 100 else 0.0
+                val changeStr = "($changeInt$)"
+                text = "${stock.s_cprice} $ $changeStr (${String.format(java.util.Locale.US, "%.2f", diffPercent)}%)"
                 if (stock.s_cprice > stock.s_pprice) {
                     setTextColor(android.graphics.Color.GREEN)
-                } else {
+                } else if (stock.s_cprice < stock.s_pprice) {
                     setTextColor(android.graphics.Color.RED)
+                } else {
+                    setTextColor(android.graphics.Color.WHITE)
                 }
                 gravity = Gravity.CENTER
                 maxLines = 1
@@ -2492,6 +2502,104 @@ class DialogActivity : AppCompatActivity() {
         }
     }
 
+    private fun getWeeklyUnlocksData(context: Context): List<DailyUnlockInfo> {
+        val prefs = context.getSharedPreferences("UserPreferences", MODE_PRIVATE)
+        val result = mutableListOf<DailyUnlockInfo>()
+        val cal = java.util.Calendar.getInstance()
+        val todayDateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
+
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -6)
+
+        val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val dayNameFormat = java.text.SimpleDateFormat("EEE", java.util.Locale.US)
+        val displayDateFormat = java.text.SimpleDateFormat("dd MMM", java.util.Locale.US)
+
+        for (i in 0..6) {
+            val dateStr = dateFormat.format(cal.time)
+            val dayName = dayNameFormat.format(cal.time)
+            val formattedDate = displayDateFormat.format(cal.time)
+            val isToday = (dateStr == todayDateStr)
+
+            val count = if (isToday) {
+                prefs.getInt("unlocks_$dateStr", prefs.getInt("unlockCount", 0))
+            } else {
+                prefs.getInt("unlocks_$dateStr", 0)
+            }
+
+            result.add(DailyUnlockInfo(dateStr, dayName, formattedDate, count, isToday))
+            cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        return result
+    }
+
+    private fun showUnlocksHistoryContainer() {
+        setFinishOnTouchOutside(true)
+        llMenu.visibility = View.GONE
+
+        val llUnlocksContainer = findViewById<LinearLayout>(R.id.ll_unlocks_container)
+        llUnlocksContainer.visibility = View.VISIBLE
+
+        txTitle.text = "Screen Unlocks (Last 7 Days)"
+        txTitle.visibility = View.VISIBLE
+
+        imgbtnShare.visibility = View.GONE
+        btnOk.visibility = View.GONE
+        btnCancel.visibility = View.GONE
+        imgbtnRefreshStocks.visibility = View.GONE
+        imgbtnAddAnotherStock.visibility = View.GONE
+
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        val tvTotal = findViewById<TextView>(R.id.tx_unlocks_summary_total)
+        val tvAvg = findViewById<TextView>(R.id.tx_unlocks_summary_avg)
+        val llDaysList = findViewById<LinearLayout>(R.id.ll_unlocks_days_list)
+
+        llDaysList.removeAllViews()
+
+        val weeklyData = getWeeklyUnlocksData(this)
+        val totalUnlocks = weeklyData.sumOf { it.unlockCount }
+        val avgUnlocks = if (weeklyData.isNotEmpty()) totalUnlocks.toDouble() / weeklyData.size else 0.0
+
+        tvTotal.text = "Total Unlocks (Week): $totalUnlocks"
+        tvAvg.text = String.format(java.util.Locale.US, "Daily Average: %.1f unlocks/day", avgUnlocks)
+
+        for (item in weeklyData) {
+            val rowView = layoutInflater.inflate(R.layout.item_unlock_day, llDaysList, false)
+            val tvDayName = rowView.findViewById<TextView>(R.id.tx_day_name)
+            val tvDate = rowView.findViewById<TextView>(R.id.tx_day_date)
+            val tvCount = rowView.findViewById<TextView>(R.id.tx_day_count)
+            val pbBar = rowView.findViewById<ProgressBar>(R.id.pb_day_unlocks)
+            val badgeToday = rowView.findViewById<View>(R.id.badge_today)
+
+            val count = item.unlockCount
+            val barColor = when {
+                count < 35 -> android.graphics.Color.parseColor("#4CAF50") // Green (< 35)
+                count in 35..90 -> android.graphics.Color.parseColor("#FFEB3B") // Yellow (35 - 90)
+                count in 91..125 -> android.graphics.Color.parseColor("#FF9800") // Orange (90 - 125)
+                else -> android.graphics.Color.parseColor("#F44336") // Red (> 125)
+            }
+
+            tvDayName.text = if (item.isToday) "${item.dayName} (Today)" else item.dayName
+            tvDate.text = item.formattedDate
+            tvCount.text = "$count unlocks"
+            tvCount.setTextColor(barColor)
+
+            pbBar.max = 150
+            pbBar.progress = count.coerceAtMost(150)
+            pbBar.progressTintList = android.content.res.ColorStateList.valueOf(barColor)
+
+            if (item.isToday) {
+                badgeToday.visibility = View.VISIBLE
+                tvDayName.setTextColor(android.graphics.Color.parseColor("#00E676"))
+            } else {
+                badgeToday.visibility = View.GONE
+                tvDayName.setTextColor(android.graphics.Color.WHITE)
+            }
+
+            llDaysList.addView(rowView)
+        }
+    }
+
     private fun showCabFareContainer() {
         setFinishOnTouchOutside(true)
         llMenu.visibility = View.GONE
@@ -2515,6 +2623,7 @@ class DialogActivity : AppCompatActivity() {
         val btnUseCurrentLocation = findViewById<ImageButton>(R.id.btn_use_current_location)
         val btnCheckEstimates = findViewById<Button>(R.id.btn_check_cab_estimates)
         val pbCabLoading = findViewById<ProgressBar>(R.id.pb_cab_loading)
+        val tvCabRouteInfo = findViewById<TextView>(R.id.tx_cab_route_info)
         val rvCabEstimates = findViewById<RecyclerView>(R.id.rv_cab_estimates)
 
         btnUseCurrentLocation.setOnClickListener {
@@ -2528,7 +2637,7 @@ class DialogActivity : AppCompatActivity() {
                 Toast.makeText(this, "Please enter both source and destination", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            fetchCabEstimates(src, dest, pbCabLoading, rvCabEstimates)
+            fetchCabEstimates(src, dest, pbCabLoading, tvCabRouteInfo, rvCabEstimates)
         }
     }
 
@@ -2559,7 +2668,14 @@ class DialogActivity : AppCompatActivity() {
                                 geocoder.getFromLocation(location.latitude, location.longitude, 1) { addrs ->
                                     if (addrs.isNotEmpty()) {
                                         val addr = addrs[0]
-                                        resolvedAddress = addr.locality ?: addr.subLocality ?: addr.thoroughfare ?: addr.getAddressLine(0) ?: ""
+                                        val subLoc = addr.subLocality?.trim()
+                                        val loc = addr.locality?.trim()
+                                        resolvedAddress = when {
+                                            !subLoc.isNullOrBlank() && !loc.isNullOrBlank() && !subLoc.equals(loc, ignoreCase = true) -> "$subLoc, $loc"
+                                            !subLoc.isNullOrBlank() -> subLoc
+                                            !loc.isNullOrBlank() -> loc
+                                            else -> addr.thoroughfare ?: addr.getAddressLine(0) ?: ""
+                                        }
                                     }
                                     countDownLatch.countDown()
                                 }
@@ -2569,7 +2685,14 @@ class DialogActivity : AppCompatActivity() {
                                 val addrs = geocoder.getFromLocation(location.latitude, location.longitude, 1)
                                 if (!addrs.isNullOrEmpty()) {
                                     val addr = addrs[0]
-                                    resolvedAddress = addr.locality ?: addr.subLocality ?: addr.thoroughfare ?: addr.getAddressLine(0) ?: ""
+                                    val subLoc = addr.subLocality?.trim()
+                                    val loc = addr.locality?.trim()
+                                    resolvedAddress = when {
+                                        !subLoc.isNullOrBlank() && !loc.isNullOrBlank() && !subLoc.equals(loc, ignoreCase = true) -> "$subLoc, $loc"
+                                        !subLoc.isNullOrBlank() -> subLoc
+                                        !loc.isNullOrBlank() -> loc
+                                        else -> addr.thoroughfare ?: addr.getAddressLine(0) ?: ""
+                                    }
                                 }
                             }
                         } catch (e: Exception) {
@@ -2595,180 +2718,597 @@ class DialogActivity : AppCompatActivity() {
         }
     }
 
+    data class CabRouteInfo(
+        val distanceKm: Double,
+        val durationMins: Int,
+        val srcLatLng: Pair<Double, Double>?,
+        val destLatLng: Pair<Double, Double>?
+    )
+
+    private suspend fun geocodeCabLocation(context: Context, locationName: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        if (locationName.isBlank()) return@withContext null
+
+        if (locationName.contains("Current Location", ignoreCase = true)) {
+            val match = Regex("""\((-?\d+\.\d+),\s*(-?\d+\.\d+)\)""").find(locationName)
+            if (match != null) {
+                val lat = match.groupValues[1].toDoubleOrNull()
+                val lng = match.groupValues[2].toDoubleOrNull()
+                if (lat != null && lng != null) return@withContext Pair(lat, lng)
+            }
+            if (com.belaku.homey.MainActivity.currentLocation != null) {
+                val loc = com.belaku.homey.MainActivity.currentLocation
+                if (loc != null && loc.latitude != 0.0 && loc.longitude != 0.0) {
+                    return@withContext Pair(loc.latitude, loc.longitude)
+                }
+            }
+            if (com.belaku.homey.MainActivity.cityLat != 0.0 && com.belaku.homey.MainActivity.cityLng != 0.0) {
+                return@withContext Pair(com.belaku.homey.MainActivity.cityLat, com.belaku.homey.MainActivity.cityLng)
+            }
+        }
+
+        val searchName = if (locationName.contains("Bengaluru", ignoreCase = true) || locationName.contains("Bangalore", ignoreCase = true) || locationName.contains("India", ignoreCase = true)) {
+            locationName
+        } else {
+            "$locationName, Bengaluru, Karnataka, India"
+        }
+
+        try {
+            val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val latch = java.util.concurrent.CountDownLatch(1)
+                var result: Pair<Double, Double>? = null
+                geocoder.getFromLocationName(searchName, 1) { addrs ->
+                    if (addrs.isNotEmpty()) {
+                        result = Pair(addrs[0].latitude, addrs[0].longitude)
+                    }
+                    latch.countDown()
+                }
+                latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                if (result != null) return@withContext result
+            } else {
+                @Suppress("DEPRECATION")
+                val addrs = geocoder.getFromLocationName(searchName, 1)
+                if (!addrs.isNullOrEmpty()) {
+                    return@withContext Pair(addrs[0].latitude, addrs[0].longitude)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("DialogActivity", "Android Geocoder error for $searchName", e)
+        }
+
+        try {
+            val encodedQuery = Uri.encode(searchName)
+            val url = java.net.URL("https://nominatim.openstreetmap.org/search?format=json&q=$encodedQuery&limit=1")
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 3000
+            conn.readTimeout = 3000
+            conn.setRequestProperty("User-Agent", "HomeyApp/1.0 (${context.packageName})")
+            if (conn.responseCode == 200) {
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                val jsonArray = org.json.JSONArray(responseText)
+                if (jsonArray.length() > 0) {
+                    val obj = jsonArray.getJSONObject(0)
+                    val lat = obj.getDouble("lat")
+                    val lon = obj.getDouble("lon")
+                    return@withContext Pair(lat, lon)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("DialogActivity", "Nominatim Geocoder error for $searchName", e)
+        }
+
+        return@withContext null
+    }
+
+    private suspend fun getDrivingRouteInfo(context: Context, sourceStr: String, destStr: String): CabRouteInfo = withContext(Dispatchers.IO) {
+        val srcLatLng = geocodeCabLocation(context, sourceStr)
+        val destLatLng = geocodeCabLocation(context, destStr)
+
+        if (srcLatLng != null && destLatLng != null) {
+            try {
+                val urlStr = "https://router.project-osrm.org/route/v1/driving/${srcLatLng.second},${srcLatLng.first};${destLatLng.second},${destLatLng.first}?overview=false"
+                val url = java.net.URL(urlStr)
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 4000
+                conn.readTimeout = 4000
+                conn.setRequestProperty("User-Agent", "HomeyApp/1.0 (${context.packageName})")
+                if (conn.responseCode == 200) {
+                    val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                    val jsonObj = org.json.JSONObject(responseText)
+                    if (jsonObj.optString("code") == "Ok") {
+                        val routes = jsonObj.getJSONArray("routes")
+                        if (routes.length() > 0) {
+                            val route = routes.getJSONObject(0)
+                            val distanceMeters = route.getDouble("distance")
+                            val durationSeconds = route.getDouble("duration")
+                            val distKm = distanceMeters / 1000.0
+                            val durationMins = (durationSeconds / 60.0).roundToInt().coerceAtLeast(3)
+                            if (distKm > 0.1) {
+                                return@withContext CabRouteInfo(distKm, durationMins, srcLatLng, destLatLng)
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("DialogActivity", "OSRM routing error", e)
+            }
+
+            val results = FloatArray(1)
+            android.location.Location.distanceBetween(srcLatLng.first, srcLatLng.second, destLatLng.first, destLatLng.second, results)
+            val distKm = (results[0] / 1000.0) * 1.35
+            val durationMins = (distKm / 22.0 * 60).roundToInt().coerceAtLeast(3)
+            return@withContext CabRouteInfo(distKm, durationMins, srcLatLng, destLatLng)
+        }
+
+        val fallbackDist = 5.0
+        val fallbackDuration = 15
+        return@withContext CabRouteInfo(fallbackDist, fallbackDuration, srcLatLng, destLatLng)
+    }
+
+    private fun getSurgeMultiplier(): Double {
+        val currentHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return when {
+            currentHour in 8..10 -> 1.20
+            currentHour in 17..20 -> 1.25
+            currentHour >= 23 || currentHour < 5 -> 1.30
+            else -> 1.0
+        }
+    }
+
+    private fun calculateCabFare(
+        baseFare: Double,
+        baseKm: Double,
+        perKmRate: Double,
+        perMinRate: Double,
+        bookingFee: Double,
+        surgeMultiplier: Double,
+        includesGst: Boolean,
+        minFare: Double,
+        distanceKm: Double,
+        durationMins: Int
+    ): Int {
+        val extraKm = (distanceKm - baseKm).coerceAtLeast(0.0)
+        var cost = baseFare + (extraKm * perKmRate) + (durationMins * perMinRate) + bookingFee
+        cost *= surgeMultiplier
+        if (includesGst) {
+            cost *= 1.05
+        }
+        return cost.roundToInt().coerceAtLeast(minFare.toInt())
+    }
+
+    private fun getInstalledCabPackage(possiblePackages: List<String>): String? {
+        for (pkg in possiblePackages) {
+            if (isPackageInstalled(pkg)) return pkg
+        }
+        return null
+    }
+
     private fun fetchCabEstimates(
         source: String,
         destination: String,
         pbLoading: ProgressBar,
+        tvRouteInfo: TextView?,
         rvEstimates: RecyclerView
     ) {
         pbLoading.visibility = View.VISIBLE
+        tvRouteInfo?.visibility = View.GONE
         rvEstimates.visibility = View.GONE
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val distanceKm = calculateRouteDistanceKm(applicationContext, source, destination)
+            val routeInfo = getDrivingRouteInfo(applicationContext, source, destination)
+            val surgeMultiplier = getSurgeMultiplier()
+            val currentHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val isNightTime = currentHour >= 22 || currentHour < 5
+
+            val yatriPkg = getInstalledCabPackage(listOf("in.yatri.customer", "in.juspay.nammayatri", "in.nammayatri.customer")) ?: "in.yatri.customer"
+            val inDrivePkg = getInstalledCabPackage(listOf("com.inDriver.app", "com.indrive.passenger")) ?: "com.inDriver.app"
 
             val uberInstalled = isPackageInstalled("com.ubercab")
             val olaInstalled = isPackageInstalled("com.olacabs.customer")
             val rapidoInstalled = isPackageInstalled("com.rapido.passenger")
-            val yatriInstalled = isPackageInstalled("in.yatri.customer")
-            val inDriveInstalled = isPackageInstalled("com.inDriver.app")
+            val yatriInstalled = isPackageInstalled("in.yatri.customer") || isPackageInstalled("in.juspay.nammayatri") || isPackageInstalled("in.nammayatri.customer")
+            val inDriveInstalled = isPackageInstalled("com.inDriver.app") || isPackageInstalled("com.indrive.passenger")
             val bluSmartInstalled = isPackageInstalled("com.blusmart.customer")
+
+            val srcLat = routeInfo.srcLatLng?.first
+            val srcLng = routeInfo.srcLatLng?.second
+            val destLat = routeInfo.destLatLng?.first
+            val destLng = routeInfo.destLatLng?.second
+
+            // Fetch live exact pricing via ONDC Mobility API (Beckn Protocol TRV11)
+            val ondcFares = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                OndcApiClient.fetchOndcRideEstimates(srcLat, srcLng, destLat, destLng)
+            } else {
+                emptyMap()
+            }
+
+            val uberDeepLinksMoto = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "uber://?action=setPickup&product_id=moto&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&product_id=moto&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}"
+                )
+            } else {
+                listOf(
+                    "uber://?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}"
+                )
+            }
+
+            val uberDeepLinksAuto = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "uber://?action=setPickup&product_id=auto&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&product_id=auto&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}"
+                )
+            } else {
+                listOf(
+                    "uber://?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}"
+                )
+            }
+
+            val uberDeepLinksGo = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "uber://?action=setPickup&product_id=go&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&product_id=go&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}"
+                )
+            } else {
+                listOf(
+                    "uber://?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}"
+                )
+            }
+
+            val uberDeepLinksPremier = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "uber://?action=setPickup&product_id=premier&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&product_id=premier&pickup[latitude]=$srcLat&pickup[longitude]=$srcLng&pickup[nickname]=${Uri.encode(source)}&dropoff[latitude]=$destLat&dropoff[longitude]=$destLng&dropoff[nickname]=${Uri.encode(destination)}"
+                )
+            } else {
+                listOf(
+                    "uber://?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}",
+                    "https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}"
+                )
+            }
+
+            val olaDeepLinksBike = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=bike&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "olacabs://drive?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng"
+                )
+            } else {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=bike&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}"
+                )
+            }
+
+            val olaDeepLinksAuto = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=auto&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "olacabs://drive?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng"
+                )
+            } else {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=auto&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}"
+                )
+            }
+
+            val olaDeepLinksMini = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=mini&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "olacabs://drive?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng"
+                )
+            } else {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=mini&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}"
+                )
+            }
+
+            val olaDeepLinksPrime = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=sedan&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "olacabs://drive?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}&lat=$srcLat&lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng"
+                )
+            } else {
+                listOf(
+                    "olacabs://app/launch?landing_page=bk&category=sedan&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}",
+                    "https://book.olacabs.com/?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}"
+                )
+            }
+
+            val rapidoDeepLinksBike = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "rapido://ride?service_type=bike&pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_address=${Uri.encode(source)}&drop_address=${Uri.encode(destination)}",
+                    "rapido://booking?type=bike&pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng",
+                    "rapido://"
+                )
+            } else {
+                listOf(
+                    "rapido://ride?pickup_address=${Uri.encode(source)}&drop_address=${Uri.encode(destination)}",
+                    "rapido://"
+                )
+            }
+
+            val rapidoDeepLinksAuto = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "rapido://ride?service_type=auto&pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_address=${Uri.encode(source)}&drop_address=${Uri.encode(destination)}",
+                    "rapido://booking?type=auto&pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng",
+                    "rapido://"
+                )
+            } else {
+                listOf(
+                    "rapido://ride?pickup_address=${Uri.encode(source)}&drop_address=${Uri.encode(destination)}",
+                    "rapido://"
+                )
+            }
+
+            val yatriDeepLinks = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "yatri://booking?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "nammayatri://booking?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng",
+                    "https://nammayatri.in/open?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng"
+                )
+            } else {
+                listOf(
+                    "yatri://booking?pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "yatri://"
+                )
+            }
+
+            val bluSmartDeepLinks = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "blusmart://booking?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "blusmart://ride?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng",
+                    "blusmart://"
+                )
+            } else {
+                listOf(
+                    "blusmart://"
+                )
+            }
+
+            val inDriveDeepLinks = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                listOf(
+                    "indriver://booking?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng&pickup_name=${Uri.encode(source)}&drop_name=${Uri.encode(destination)}",
+                    "indrive://booking?pickup_lat=$srcLat&pickup_lng=$srcLng&drop_lat=$destLat&drop_lng=$destLng",
+                    "indriver://"
+                )
+            } else {
+                listOf(
+                    "indriver://"
+                )
+            }
 
             val rawList = ArrayList<CabEstimate>()
 
-            // 1. Uber Options
-            val uberAutoMin = (30 + distanceKm * 14).toInt()
-            rawList.add(
-                CabEstimate(
-                    providerName = "Uber Auto",
-                    categoryName = "Auto • 3 seats",
-                    fareRange = "₹${(uberAutoMin * 0.95).toInt()} - ₹${(uberAutoMin * 1.1).toInt()}",
-                    minFare = uberAutoMin,
-                    etaMins = 3,
-                    packageName = "com.ubercab",
-                    fallbackIconRes = android.R.drawable.ic_menu_directions,
-                    isInstalled = uberInstalled,
-                    deepLinkUri = "uber://?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}"
-                )
-            )
-
-            val uberGoMin = (50 + distanceKm * 18).toInt()
-            rawList.add(
-                CabEstimate(
-                    providerName = "Uber Go",
-                    categoryName = "Hatchback • 4 seats",
-                    fareRange = "₹${(uberGoMin * 0.95).toInt()} - ₹${(uberGoMin * 1.15).toInt()}",
-                    minFare = uberGoMin,
-                    etaMins = 4,
-                    packageName = "com.ubercab",
-                    fallbackIconRes = android.R.drawable.ic_menu_directions,
-                    isInstalled = uberInstalled,
-                    deepLinkUri = "uber://?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}"
-                )
-            )
-
-            val uberPremierMin = (85 + distanceKm * 24).toInt()
-            rawList.add(
-                CabEstimate(
-                    providerName = "Uber Premier",
-                    categoryName = "Sedan / SUV • 4-6 seats",
-                    fareRange = "₹${(uberPremierMin * 0.95).toInt()} - ₹${(uberPremierMin * 1.15).toInt()}",
-                    minFare = uberPremierMin,
-                    etaMins = 6,
-                    packageName = "com.ubercab",
-                    fallbackIconRes = android.R.drawable.ic_menu_directions,
-                    isInstalled = uberInstalled,
-                    deepLinkUri = "uber://?action=setPickup&pickup[formatted_address]=${Uri.encode(source)}&dropoff[formatted_address]=${Uri.encode(destination)}"
-                )
-            )
-
-            // 2. Ola Options
-            val olaAutoMin = (30 + distanceKm * 13.8).toInt()
-            rawList.add(
-                CabEstimate(
-                    providerName = "Ola Auto",
-                    categoryName = "Auto • 3 seats",
-                    fareRange = "₹${(olaAutoMin * 0.95).toInt()} - ₹${(olaAutoMin * 1.1).toInt()}",
-                    minFare = olaAutoMin,
-                    etaMins = 3,
-                    packageName = "com.olacabs.customer",
-                    fallbackIconRes = android.R.drawable.ic_menu_directions,
-                    isInstalled = olaInstalled,
-                    deepLinkUri = "olacabs://app/launch?landing_page=bk&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}"
-                )
-            )
-
-            val olaMiniMin = (48 + distanceKm * 17.5).toInt()
-            rawList.add(
-                CabEstimate(
-                    providerName = "Ola Mini",
-                    categoryName = "Compact Hatchback • 4 seats",
-                    fareRange = "₹${(olaMiniMin * 0.95).toInt()} - ₹${(olaMiniMin * 1.15).toInt()}",
-                    minFare = olaMiniMin,
-                    etaMins = 4,
-                    packageName = "com.olacabs.customer",
-                    fallbackIconRes = android.R.drawable.ic_menu_directions,
-                    isInstalled = olaInstalled,
-                    deepLinkUri = "olacabs://app/launch?landing_page=bk&drop_name=${Uri.encode(destination)}&pickup_name=${Uri.encode(source)}"
-                )
-            )
-
-            // 3. Rapido Options
-            val rapidoBikeMin = (20 + distanceKm * 9).toInt()
+            // 1. Rapido Bike
+            val rapidoBikeCalc = calculateCabFare(20.0, 1.5, 8.5, 0.75, 4.0, surgeMultiplier, true, 25.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val rapidoBikeMin = ondcFares["Rapido Bike"] ?: ondcFares["Rapido"] ?: rapidoBikeCalc
             rawList.add(
                 CabEstimate(
                     providerName = "Rapido Bike",
                     categoryName = "Motorbike • 1 seat",
-                    fareRange = "₹${(rapidoBikeMin * 0.95).toInt()} - ₹${(rapidoBikeMin * 1.1).toInt()}",
+                    exactFare = "₹$rapidoBikeMin",
                     minFare = rapidoBikeMin,
-                    etaMins = 2,
+                    etaMins = (routeInfo.durationMins * 0.7).roundToInt().coerceIn(2, 10),
                     packageName = "com.rapido.passenger",
                     fallbackIconRes = android.R.drawable.ic_menu_directions,
                     isInstalled = rapidoInstalled,
-                    deepLinkUri = "rapido://"
+                    deepLinkUris = rapidoDeepLinksBike
                 )
             )
 
-            val rapidoAutoMin = (30 + distanceKm * 13.5).toInt()
+            // 2. Uber Moto
+            val uberMotoCalc = calculateCabFare(25.0, 1.5, 9.0, 1.0, 5.0, surgeMultiplier, true, 30.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val uberMotoMin = ondcFares["Uber Moto"] ?: uberMotoCalc
+            rawList.add(
+                CabEstimate(
+                    providerName = "Uber Moto",
+                    categoryName = "Motorbike • 1 seat",
+                    exactFare = "₹$uberMotoMin",
+                    minFare = uberMotoMin,
+                    etaMins = (routeInfo.durationMins * 0.75).roundToInt().coerceIn(3, 10),
+                    packageName = "com.ubercab",
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = uberInstalled,
+                    deepLinkUris = uberDeepLinksMoto
+                )
+            )
+
+            // 3. Ola Bike
+            val olaBikeCalc = calculateCabFare(25.0, 1.5, 9.0, 1.0, 5.0, surgeMultiplier, true, 30.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val olaBikeMin = ondcFares["Ola Bike"] ?: olaBikeCalc
+            rawList.add(
+                CabEstimate(
+                    providerName = "Ola Bike",
+                    categoryName = "Motorbike • 1 seat",
+                    exactFare = "₹$olaBikeMin",
+                    minFare = olaBikeMin,
+                    etaMins = (routeInfo.durationMins * 0.75).roundToInt().coerceIn(3, 10),
+                    packageName = "com.olacabs.customer",
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = olaInstalled,
+                    deepLinkUris = olaDeepLinksBike
+                )
+            )
+
+            // 4. Namma Yatri Auto
+            val yatriNightMultiplier = if (isNightTime) 1.5 else 1.0
+            val yatriAutoCalc = calculateCabFare(30.0, 2.0, 15.0, 0.0, 10.0, yatriNightMultiplier, false, 40.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val yatriOndcFare = ondcFares["Namma Yatri Auto"] ?: ondcFares["Namma Yatri"] ?: ondcFares["yatri"]
+            val yatriAutoMin = yatriOndcFare ?: yatriAutoCalc
+            val yatriCategoryText = if (yatriOndcFare != null) "Direct Driver • Zero Commission • ONDC Verified" else "Direct Driver • Zero Commission • Govt Fare"
+
+            rawList.add(
+                CabEstimate(
+                    providerName = "Namma Yatri Auto",
+                    categoryName = yatriCategoryText,
+                    exactFare = "₹$yatriAutoMin",
+                    minFare = yatriAutoMin,
+                    etaMins = 3,
+                    packageName = yatriPkg,
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = yatriInstalled,
+                    deepLinkUris = yatriDeepLinks
+                )
+            )
+
+            // 5. Uber Auto
+            val uberAutoCalc = calculateCabFare(35.0, 1.5, 14.5, 1.2, 12.0, surgeMultiplier.coerceAtMost(1.2), false, 40.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val uberAutoMin = ondcFares["Uber Auto"] ?: uberAutoCalc
+            rawList.add(
+                CabEstimate(
+                    providerName = "Uber Auto",
+                    categoryName = "Auto • 3 seats",
+                    exactFare = "₹$uberAutoMin",
+                    minFare = uberAutoMin,
+                    etaMins = 4,
+                    packageName = "com.ubercab",
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = uberInstalled,
+                    deepLinkUris = uberDeepLinksAuto
+                )
+            )
+
+            // 6. Ola Auto
+            val olaAutoCalc = calculateCabFare(35.0, 1.5, 15.0, 1.2, 12.0, surgeMultiplier.coerceAtMost(1.2), false, 40.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val olaAutoMin = ondcFares["Ola Auto"] ?: olaAutoCalc
+            rawList.add(
+                CabEstimate(
+                    providerName = "Ola Auto",
+                    categoryName = "Auto • 3 seats",
+                    exactFare = "₹$olaAutoMin",
+                    minFare = olaAutoMin,
+                    etaMins = 4,
+                    packageName = "com.olacabs.customer",
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = olaInstalled,
+                    deepLinkUris = olaDeepLinksAuto
+                )
+            )
+
+            // 7. Rapido Auto
+            val rapidoAutoCalc = calculateCabFare(30.0, 1.5, 14.0, 1.0, 8.0, surgeMultiplier.coerceAtMost(1.2), false, 35.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val rapidoAutoMin = ondcFares["Rapido Auto"] ?: rapidoAutoCalc
             rawList.add(
                 CabEstimate(
                     providerName = "Rapido Auto",
                     categoryName = "Auto • 3 seats",
-                    fareRange = "₹${(rapidoAutoMin * 0.95).toInt()} - ₹${(rapidoAutoMin * 1.1).toInt()}",
+                    exactFare = "₹$rapidoAutoMin",
                     minFare = rapidoAutoMin,
                     etaMins = 3,
                     packageName = "com.rapido.passenger",
                     fallbackIconRes = android.R.drawable.ic_menu_directions,
                     isInstalled = rapidoInstalled,
-                    deepLinkUri = "rapido://"
+                    deepLinkUris = rapidoDeepLinksAuto
                 )
             )
 
-            // 4. Namma Yatri
-            val yatriAutoMin = (30 + distanceKm * 14).toInt()
+            // 8. Uber Go
+            val uberGoCalc = calculateCabFare(60.0, 2.0, 16.0, 1.8, 15.0, surgeMultiplier, true, 80.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val uberGoMin = ondcFares["Uber Go"] ?: uberGoCalc
             rawList.add(
                 CabEstimate(
-                    providerName = "Namma Yatri Auto",
-                    categoryName = "Direct Driver • Zero Commission",
-                    fareRange = "₹${yatriAutoMin - 5} - ₹${yatriAutoMin + 10}",
-                    minFare = yatriAutoMin,
-                    etaMins = 3,
-                    packageName = "in.yatri.customer",
+                    providerName = "Uber Go",
+                    categoryName = "Hatchback • 4 seats",
+                    exactFare = "₹$uberGoMin",
+                    minFare = uberGoMin,
+                    etaMins = 4,
+                    packageName = "com.ubercab",
                     fallbackIconRes = android.R.drawable.ic_menu_directions,
-                    isInstalled = yatriInstalled,
-                    deepLinkUri = "yatri://"
+                    isInstalled = uberInstalled,
+                    deepLinkUris = uberDeepLinksGo
                 )
             )
 
-            // 5. BluSmart
-            val bluSmartMin = (60 + distanceKm * 19).toInt()
+            // 9. Ola Mini
+            val olaMiniCalc = calculateCabFare(65.0, 2.0, 16.5, 1.8, 15.0, surgeMultiplier, true, 85.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val olaMiniMin = ondcFares["Ola Mini"] ?: olaMiniCalc
+            rawList.add(
+                CabEstimate(
+                    providerName = "Ola Mini",
+                    categoryName = "Compact Hatchback • 4 seats",
+                    exactFare = "₹$olaMiniMin",
+                    minFare = olaMiniMin,
+                    etaMins = 5,
+                    packageName = "com.olacabs.customer",
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = olaInstalled,
+                    deepLinkUris = olaDeepLinksMini
+                )
+            )
+
+            // 10. BluSmart EV
+            val bluSmartCalc = calculateCabFare(75.0, 2.0, 16.0, 1.5, 0.0, 1.0, true, 95.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val bluSmartMin = ondcFares["BluSmart EV"] ?: bluSmartCalc
             rawList.add(
                 CabEstimate(
                     providerName = "BluSmart EV",
-                    categoryName = "Electric Sedan • Zero Emissions",
-                    fareRange = "₹${(bluSmartMin * 0.95).toInt()} - ₹${(bluSmartMin * 1.15).toInt()}",
+                    categoryName = "Electric Sedan • Zero Emissions • No Surge",
+                    exactFare = "₹$bluSmartMin",
                     minFare = bluSmartMin,
                     etaMins = 7,
                     packageName = "com.blusmart.customer",
                     fallbackIconRes = android.R.drawable.ic_menu_directions,
                     isInstalled = bluSmartInstalled,
-                    deepLinkUri = ""
+                    deepLinkUris = bluSmartDeepLinks
                 )
             )
 
-            // 6. InDrive
-            val inDriveMin = (distanceKm * 15).toInt().coerceAtLeast(50)
+            // 11. Uber Premier
+            val uberPremierCalc = calculateCabFare(90.0, 2.0, 21.0, 2.5, 20.0, surgeMultiplier, true, 125.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val uberPremierMin = ondcFares["Uber Premier"] ?: uberPremierCalc
+            rawList.add(
+                CabEstimate(
+                    providerName = "Uber Premier",
+                    categoryName = "Sedan / SUV • 4-6 seats",
+                    exactFare = "₹$uberPremierMin",
+                    minFare = uberPremierMin,
+                    etaMins = 6,
+                    packageName = "com.ubercab",
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = uberInstalled,
+                    deepLinkUris = uberDeepLinksPremier
+                )
+            )
+
+            // 12. Ola Prime Sedan
+            val olaPremierCalc = calculateCabFare(95.0, 2.0, 21.5, 2.5, 20.0, surgeMultiplier, true, 130.0, routeInfo.distanceKm, routeInfo.durationMins)
+            val olaPremierMin = ondcFares["Ola Prime Sedan"] ?: olaPremierCalc
+            rawList.add(
+                CabEstimate(
+                    providerName = "Ola Prime Sedan",
+                    categoryName = "Sedan • 4 seats",
+                    exactFare = "₹$olaPremierMin",
+                    minFare = olaPremierMin,
+                    etaMins = 6,
+                    packageName = "com.olacabs.customer",
+                    fallbackIconRes = android.R.drawable.ic_menu_directions,
+                    isInstalled = olaInstalled,
+                    deepLinkUris = olaDeepLinksPrime
+                )
+            )
+
+            // 13. InDrive
+            val inDriveCalc = (50.0 + routeInfo.distanceKm * 14.0).roundToInt().coerceAtLeast(60)
+            val inDriveMin = ondcFares["InDrive"] ?: inDriveCalc
             rawList.add(
                 CabEstimate(
                     providerName = "InDrive",
                     categoryName = "Flexible Price • Bid your fare",
-                    fareRange = "₹$inDriveMin (Offer Price)",
+                    exactFare = "₹$inDriveMin",
                     minFare = inDriveMin,
                     etaMins = 5,
-                    packageName = "com.inDriver.app",
+                    packageName = inDrivePkg,
                     fallbackIconRes = android.R.drawable.ic_menu_directions,
                     isInstalled = inDriveInstalled,
-                    deepLinkUri = ""
+                    deepLinkUris = inDriveDeepLinks
                 )
             )
 
@@ -2778,139 +3318,153 @@ class DialogActivity : AppCompatActivity() {
                     .thenBy { it.minFare }
             )
 
-            delay(300)
-
             withContext(Dispatchers.Main) {
                 pbLoading.visibility = View.GONE
+                tvRouteInfo?.text = "Distance: ~${String.format(java.util.Locale.US, "%.1f", routeInfo.distanceKm)} km • Est. Duration: ~${routeInfo.durationMins} mins"
+                tvRouteInfo?.visibility = View.VISIBLE
                 rvEstimates.visibility = View.VISIBLE
                 rvEstimates.layoutManager = LinearLayoutManager(this@DialogActivity)
                 rvEstimates.adapter = CabEstimateAdapter(sortedList) { item ->
-                    launchCabBookingScreen(item, source, destination)
+                    launchCabBookingScreen(item, source, destination, routeInfo)
                 }
             }
         }
     }
 
-    private fun launchCabBookingScreen(item: CabEstimate, source: String, destination: String) {
-        val pm = packageManager
+    private fun launchCabBookingScreen(item: CabEstimate, source: String, destination: String, routeInfo: CabRouteInfo? = null) {
         var launched = false
 
-        if (item.deepLinkUri.isNotEmpty()) {
-            try {
-                val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse(item.deepLinkUri)).apply {
-                    if (item.isInstalled && item.packageName.isNotEmpty()) {
-                        setPackage(item.packageName)
+        val srcLat = routeInfo?.srcLatLng?.first
+        val srcLng = routeInfo?.srcLatLng?.second
+        val destLat = routeInfo?.destLatLng?.first
+        val destLng = routeInfo?.destLatLng?.second
+
+        // Identify installed package
+        val actualPkg = when (item.providerName) {
+            "Namma Yatri Auto" -> getInstalledCabPackage(listOf("in.yatri.customer", "in.juspay.nammayatri", "in.nammayatri.customer"))
+            "InDrive" -> getInstalledCabPackage(listOf("com.inDriver.app", "com.indrive.passenger"))
+            else -> getInstalledCabPackage(listOf(item.packageName))
+        }
+
+        // STEP 1: Attempt deep links in order
+        for (uriStr in item.deepLinkUris) {
+            if (uriStr.isEmpty()) continue
+            val deepLinkUri = Uri.parse(uriStr)
+            val isHttp = uriStr.startsWith("http://", ignoreCase = true) || uriStr.startsWith("https://", ignoreCase = true)
+
+            // 1a. Try targeted ACTION_VIEW deep link intent if app package is installed
+            if (actualPkg != null) {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, deepLinkUri).apply {
+                        setPackage(actualPkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (isHttp) {
+                            addCategory(Intent.CATEGORY_BROWSABLE)
+                        }
+                        if (srcLat != null && srcLng != null) {
+                            putExtra("pickup_lat", srcLat)
+                            putExtra("pickup_lng", srcLng)
+                            putExtra("lat", srcLat)
+                            putExtra("lng", srcLng)
+                        }
+                        if (destLat != null && destLng != null) {
+                            putExtra("drop_lat", destLat)
+                            putExtra("drop_lng", destLng)
+                            putExtra("dropoff_lat", destLat)
+                            putExtra("dropoff_lng", destLng)
+                        }
+                        putExtra("pickup_name", source)
+                        putExtra("drop_name", destination)
+                        putExtra("source", source)
+                        putExtra("destination", destination)
+                        putExtra("action", "setPickup")
+                        putExtra("landing_page", "bk")
                     }
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                if (deepLinkIntent.resolveActivity(pm) != null) {
-                    startActivity(deepLinkIntent)
+                    startActivity(intent)
                     launched = true
+                    Log.d("DialogActivity", "Targeted deep link launch succeeded: $uriStr for $actualPkg")
+                    break
+                } catch (e: Exception) {
+                    Log.w("DialogActivity", "Targeted deep link failed ($actualPkg, $uriStr): ${e.message}")
                 }
+            }
+
+            // 1b. Try implicit ACTION_VIEW deep link intent without setPackage
+            try {
+                val implicitIntent = Intent(Intent.ACTION_VIEW, deepLinkUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (isHttp) {
+                        addCategory(Intent.CATEGORY_BROWSABLE)
+                    }
+                    if (srcLat != null && srcLng != null) {
+                        putExtra("pickup_lat", srcLat)
+                        putExtra("pickup_lng", srcLng)
+                        putExtra("lat", srcLat)
+                        putExtra("lng", srcLng)
+                    }
+                    if (destLat != null && destLng != null) {
+                        putExtra("drop_lat", destLat)
+                        putExtra("drop_lng", destLng)
+                        putExtra("dropoff_lat", destLat)
+                        putExtra("dropoff_lng", destLng)
+                    }
+                    putExtra("pickup_name", source)
+                    putExtra("drop_name", destination)
+                    putExtra("source", source)
+                    putExtra("destination", destination)
+                    putExtra("action", "setPickup")
+                    putExtra("landing_page", "bk")
+                }
+                startActivity(implicitIntent)
+                launched = true
+                Log.d("DialogActivity", "Implicit deep link launch succeeded: $uriStr")
+                break
             } catch (e: Exception) {
-                Log.e("DialogActivity", "Deep link launch failed for ${item.providerName}", e)
+                Log.w("DialogActivity", "Implicit deep link failed ($uriStr): ${e.message}")
             }
         }
 
-        if (!launched && item.isInstalled && item.packageName.isNotEmpty()) {
+        // STEP 2: Fallback package launch if deep links fail but package is installed
+        if (!launched && actualPkg != null) {
             try {
-                val launchIntent = pm.getLaunchIntentForPackage(item.packageName)
+                val launchIntent = packageManager.getLaunchIntentForPackage(actualPkg)
                 if (launchIntent != null) {
                     launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(launchIntent)
                     launched = true
                 }
             } catch (e: Exception) {
-                Log.e("DialogActivity", "Package launch failed for ${item.packageName}", e)
+                Log.e("DialogActivity", "Package launch fallback failed for $actualPkg", e)
             }
         }
 
+        // STEP 3: Fallback if app is not installed at all: open Play Store or Google Maps navigation
         if (!launched) {
-            if (!item.isInstalled && item.packageName.isNotEmpty()) {
+            val targetPkg = actualPkg ?: item.packageName
+            if (targetPkg.isNotEmpty()) {
                 try {
-                    val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${item.packageName}")).apply {
+                    val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$targetPkg")).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     startActivity(storeIntent)
                 } catch (e: Exception) {
-                    val webStoreIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${item.packageName}")).apply {
+                    val webStoreIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$targetPkg")).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     startActivity(webStoreIntent)
                 }
             } else {
-                val mapsUrl = "https://www.google.com/maps/dir/?api=1&origin=${Uri.encode(source)}&destination=${Uri.encode(destination)}"
+                val mapsUrl = if (srcLat != null && srcLng != null && destLat != null && destLng != null) {
+                    "https://www.google.com/maps/dir/?api=1&origin=$srcLat,$srcLng&destination=$destLat,$destLng&travelmode=driving"
+                } else {
+                    "https://www.google.com/maps/dir/?api=1&origin=${Uri.encode(source)}&destination=${Uri.encode(destination)}&travelmode=driving"
+                }
                 val mapsIntent = Intent(Intent.ACTION_VIEW, Uri.parse(mapsUrl)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 startActivity(mapsIntent)
             }
         }
-    }
-
-    private suspend fun calculateRouteDistanceKm(context: Context, sourceStr: String, destStr: String): Double = withContext(Dispatchers.IO) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
-                var srcLat = 0.0
-                var srcLng = 0.0
-                var destLat = 0.0
-                var destLng = 0.0
-                var hasSrc = false
-                var hasDest = false
-
-                val countDownLatch = java.util.concurrent.CountDownLatch(2)
-
-                geocoder.getFromLocationName(sourceStr, 1) { addresses ->
-                    if (addresses.isNotEmpty()) {
-                        srcLat = addresses[0].latitude
-                        srcLng = addresses[0].longitude
-                        hasSrc = true
-                    }
-                    countDownLatch.countDown()
-                }
-
-                geocoder.getFromLocationName(destStr, 1) { addresses ->
-                    if (addresses.isNotEmpty()) {
-                        destLat = addresses[0].latitude
-                        destLng = addresses[0].longitude
-                        hasDest = true
-                    }
-                    countDownLatch.countDown()
-                }
-
-                countDownLatch.await(2, java.util.concurrent.TimeUnit.SECONDS)
-
-                if (hasSrc && hasDest) {
-                    val results = FloatArray(1)
-                    android.location.Location.distanceBetween(srcLat, srcLng, destLat, destLng, results)
-                    val distKm = (results[0] / 1000.0) * 1.35
-                    if (distKm > 0.5) return@withContext distKm
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
-                @Suppress("DEPRECATION")
-                val srcList = geocoder.getFromLocationName(sourceStr, 1)
-                @Suppress("DEPRECATION")
-                val destList = geocoder.getFromLocationName(destStr, 1)
-
-                if (!srcList.isNullOrEmpty() && !destList.isNullOrEmpty()) {
-                    val src = srcList[0]
-                    val dest = destList[0]
-                    val results = FloatArray(1)
-                    android.location.Location.distanceBetween(src.latitude, src.longitude, dest.latitude, dest.longitude, results)
-                    val distKm = (results[0] / 1000.0) * 1.35
-                    if (distKm > 0.5) return@withContext distKm
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("DialogActivity", "Geocoder error: ${e.message}")
-        }
-
-        val charSum = (sourceStr + destStr).sumOf { it.code }
-        val pseudoDistance = 4.5 + (charSum % 180) / 10.0
-        return@withContext pseudoDistance
     }
 
     private fun isPackageInstalled(pkgName: String): Boolean {
@@ -2932,4 +3486,12 @@ data class FoodEntry(
     val timestamp: String,
     val description: String,
     val calories: Int
+)
+
+data class DailyUnlockInfo(
+    val dateStr: String,
+    val dayName: String,
+    val formattedDate: String,
+    val unlockCount: Int,
+    val isToday: Boolean
 )

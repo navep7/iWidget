@@ -567,6 +567,19 @@ class StepsService : Service() {
         return super.stopService(name)
     }
 
+    private fun formatPlaceName(address: android.location.Address?): String {
+        if (address == null) return "remoteAreaMaybe!"
+        val subLoc = address.subLocality?.trim()
+        val loc = address.locality?.trim() ?: address.subAdminArea?.trim() ?: address.adminArea?.trim()
+
+        return when {
+            !subLoc.isNullOrBlank() && !loc.isNullOrBlank() && !subLoc.equals(loc, ignoreCase = true) -> "$subLoc, $loc"
+            !subLoc.isNullOrBlank() -> subLoc
+            !loc.isNullOrBlank() -> loc
+            else -> address.thoroughfare?.trim() ?: "remoteAreaMaybe!"
+        }
+    }
+
     fun getAddress(lat: Double, lng: Double) {
         serviceScope.launch(Dispatchers.IO) {
             val gcd = Geocoder(applicationContext, Locale.getDefault())
@@ -575,9 +588,7 @@ class StepsService : Service() {
                     gcd.getFromLocation(lat, lng, 1, object : Geocoder.GeocodeListener {
                         override fun onGeocode(addresses: MutableList<android.location.Address>) {
                             val address = addresses.firstOrNull()
-                            val name = address?.subLocality
-                                ?: address?.locality
-                                ?: "remoteAreaMaybe!"
+                            val name = formatPlaceName(address)
                             updateAddressAndMap(lat, lng, name)
                         }
 
@@ -596,9 +607,7 @@ class StepsService : Service() {
                     @Suppress("DEPRECATION")
                     val cAddrs = gcd.getFromLocation(lat, lng, 1)
                     val address = cAddrs?.firstOrNull()
-                    name = address?.subLocality
-                        ?: address?.locality
-                                ?: "remoteAreaMaybe!"
+                    name = formatPlaceName(address)
                 } catch (e: IOException) {
                     e.printStackTrace()
                     withContext(Dispatchers.Main) {
@@ -968,34 +977,10 @@ class MapMarkerTransformation(
         // Draw the map image at full size without truncation
         canvas.drawBitmap(toTransform, 0f, 0f, null)
 
-        val markerX: Float
-        val markerY: Float
-
-        if (isTile) {
-            val mapSize = 256.0 * (1 shl zoom)
-            val sinLat = sin(Math.toRadians(latLng.latitude)).coerceIn(-0.9999, 0.9999)
-            val globalPixelX = (latLng.longitude + 180.0) / 360.0 * mapSize
-            val globalPixelY = (0.5 - ln((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * Math.PI)) * mapSize
-
-            val xtile = floor(globalPixelX / 256.0).toInt()
-            val ytile = floor(globalPixelY / 256.0).toInt()
-
-            val tileLeft = xtile * 256.0
-            val tileTop = ytile * 256.0
-
-            val tilePixelX = globalPixelX - tileLeft
-            val tilePixelY = globalPixelY - tileTop
-
-            val scaleX = toTransform.width.toFloat() / 256f
-            val scaleY = toTransform.height.toFloat() / 256f
-
-            markerX = (tilePixelX * scaleX).toFloat()
-            markerY = (tilePixelY * scaleY).toFloat()
-        } else {
-            // Static map is centered on latLng
-            markerX = toTransform.width / 2f
-            markerY = toTransform.height / 2f
-        }
+        // Position marker in the bottom-right corner area (opposite of imgv_street_icon at top-left)
+        // ensuring they never overlap for clean readability
+        val markerX: Float = toTransform.width * 0.78f
+        val markerY: Float = toTransform.height * 0.75f
 
         val paintPin = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.RED

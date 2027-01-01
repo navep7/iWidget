@@ -343,6 +343,18 @@
             android:layout_marginTop="12dp"
             android:visibility="gone" />
 
+        <TextView
+            android:id="@+id/tx_cab_route_info"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="#AEEA00"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="Distance: ~8.5 km • Est. Duration: ~22 mins" />
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_cab_estimates"
             android:layout_width="match_parent"
@@ -352,6 +364,61 @@
             android:visibility="gone"
             tools:listitem="@layout/item_cab_estimate" />
 
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ll_unlocks_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/tx_dialog_title"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/rounded_corner_gray"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:id="@+id/tx_unlocks_summary_total"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:text="Total Unlocks: 0"
+                tools:ignore="HardcodedText" />
+
+            <TextView
+                android:id="@+id/tx_unlocks_summary_avg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="#CCCCCC"
+                android:textSize="12sp"
+                android:text="Daily Average: 0 unlocks/day"
+                tools:ignore="HardcodedText" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="8dp"
+            android:text="Past 7 Days Breakdown:"
+            android:textColor="@android:color/white"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            tools:ignore="HardcodedText" />
+
+        <LinearLayout
+            android:id="@+id/ll_unlocks_days_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
     </LinearLayout>
 
 

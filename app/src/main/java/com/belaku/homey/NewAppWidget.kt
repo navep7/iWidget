@@ -188,13 +188,20 @@ class NewAppWidget : AppWidgetProvider() {
             override fun onReceive(ctx: Context, intent: Intent) {
                 if (Intent.ACTION_USER_PRESENT == intent.action) {
                     val appContextInside = ctx.applicationContext
-
-                    // Increment count in SharedPreferences first
                     val prefs = appContextInside.getSharedPreferences("UserPreferences", MODE_PRIVATE)
-                    currentCount = prefs.getInt("unlockCount", 0).toString()
-                    if (!prefs.getBoolean("boolWallSet", false))
-                    prefs.edit { putInt("unlockCount", Integer.parseInt(currentCount.toString()) + 1) }
-                    else sharedPreferencesEditor.putBoolean("boolWallSet", false).apply()
+                    val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    val todayKey = "unlocks_$todayStr"
+
+                    val currentTodayUnlocks = prefs.getInt(todayKey, prefs.getInt("unlockCount", 0))
+                    val newTodayUnlocks = currentTodayUnlocks + 1
+
+                    prefs.edit {
+                        putInt(todayKey, newTodayUnlocks)
+                        putInt("unlockCount", newTodayUnlocks)
+                        if (prefs.getBoolean("boolWallSet", false)) {
+                            putBoolean("boolWallSet", false)
+                        }
+                    }
 
                     // Trigger a refresh. We use a fresh instance to avoid stale property captures.
                     val appWidgetManager = AppWidgetManager.getInstance(appContextInside)
@@ -751,6 +758,16 @@ class NewAppWidget : AppWidgetProvider() {
         )
         remoteViews?.setOnClickPendingIntent(R.id.imgbtn_add_timer, timerPendingIntent)
         remoteViews?.setOnClickPendingIntent(R.id.rl_timer, timerPendingIntent)
+
+        val unlocksPendingIntent = PendingIntent.getActivity(
+            context,
+            60,
+            Intent(context, DialogActivity::class.java).putExtra("DialogIntent", "UnlocksHistory"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        remoteViews?.setOnClickPendingIntent(R.id.imgv_unlocks, unlocksPendingIntent)
+        remoteViews?.setOnClickPendingIntent(R.id.rl_unlocks, unlocksPendingIntent)
+        remoteViews?.setOnClickPendingIntent(R.id.tx_unlocks, unlocksPendingIntent)
 
 
 
@@ -2196,6 +2213,7 @@ class NewAppWidget : AppWidgetProvider() {
                     }
                     widgetContext.startActivity(locIntent)
                 } else {
+
                     if (cityname.isNotBlank())
                         remoteViews?.setTextViewText(R.id.tx_place, cityname)
                //     else remoteViews?.setTextViewText(R.id.tx_place, "fetching..,")
@@ -3718,7 +3736,6 @@ class NewAppWidget : AppWidgetProvider() {
                 val nameToShow = stock.sname.ifBlank { stock.symbol }
                 rv.setTextViewText(R.id.tx_stockname, nameToShow)
 
-
                 val priceStr = if (stock.s_cprice > 0) {
                     String.format(Locale.US, "%.2f $", stock.s_cprice)
                 } else {
@@ -3726,16 +3743,25 @@ class NewAppWidget : AppWidgetProvider() {
                 }
                 rv.setTextViewText(R.id.tx_stockprice, priceStr)
 
+                val diff = stock.s_cprice - stock.s_pprice
+                val changeInt = Math.round(kotlin.math.abs(diff)).toInt()
+                val changeStr = "($changeInt$)"
+                rv.setTextViewText(R.id.tx_stockchange, changeStr)
+                rv.setViewVisibility(R.id.tx_stockchange, View.VISIBLE)
+
                 rv.setViewVisibility(R.id.imgbtn_stock, View.VISIBLE)
                 if (stock.s_cprice > stock.s_pprice) {
                     rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_up)
                     rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.parseColor("#4CAF50"))
+                    rv.setTextColor(R.id.tx_stockchange, android.graphics.Color.parseColor("#4CAF50"))
                 } else if (stock.s_cprice < stock.s_pprice) {
                     rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_down)
                     rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.parseColor("#F44336"))
+                    rv.setTextColor(R.id.tx_stockchange, android.graphics.Color.parseColor("#F44336"))
                 } else {
                     rv.setImageViewResource(R.id.imgbtn_stock, R.drawable.ic_stock_up)
                     rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
+                    rv.setTextColor(R.id.tx_stockchange, android.graphics.Color.WHITE)
                 }
             } else {
                 rv.setImageViewResource(R.id.imgbtn_stock, android.R.drawable.ic_input_add)
@@ -3744,6 +3770,8 @@ class NewAppWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.tx_stockprice, "Tap to Add")
                 rv.setTextColor(R.id.tx_stockprice, android.graphics.Color.WHITE)
 
+                rv.setTextViewText(R.id.tx_stockchange, "")
+                rv.setViewVisibility(R.id.tx_stockchange, View.GONE)
             }
 
             val fillInIntent = Intent().apply {

@@ -61,7 +61,10 @@
         <package android:name="com.olacabs.customer" />
         <package android:name="com.rapido.passenger" />
         <package android:name="in.yatri.customer" />
+        <package android:name="in.juspay.nammayatri" />
+        <package android:name="in.nammayatri.customer" />
         <package android:name="com.inDriver.app" />
+        <package android:name="com.indrive.passenger" />
         <package android:name="com.blusmart.customer" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.google.android.tts" />

@@ -87,7 +87,7 @@
             android:id="@+id/tx_cab_fare"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="₹140 - ₹160"
+            android:text="₹145"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="#4CAF50"
             android:textStyle="bold"
