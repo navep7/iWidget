@@ -656,22 +656,82 @@ class StepsService : Service() {
     }
 
 
+    private fun fetchCenteredMapBitmap(context: Context, latLng: LatLng, width: Int = 300, height: Int = 300, zoom: Int = 17): Bitmap? {
+        val mapSize = 256.0 * (1 shl zoom)
+        val sinLat = sin(Math.toRadians(latLng.latitude)).coerceIn(-0.9999, 0.9999)
+        val globalPixelX = (latLng.longitude + 180.0) / 360.0 * mapSize
+        val globalPixelY = (0.5 - ln((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * Math.PI)) * mapSize
+
+        val cropLeft = globalPixelX - width / 2.0
+        val cropTop = globalPixelY - height / 2.0
+        val cropRight = globalPixelX + width / 2.0
+        val cropBottom = globalPixelY + height / 2.0
+
+        val minTileX = floor(cropLeft / 256.0).toInt()
+        val maxTileX = floor(cropRight / 256.0).toInt()
+        val minTileY = floor(cropTop / 256.0).toInt()
+        val maxTileY = floor(cropBottom / 256.0).toInt()
+
+        val stitchedWidth = (maxTileX - minTileX + 1) * 256
+        val stitchedHeight = (maxTileY - minTileY + 1) * 256
+
+        val stitchedBitmap = Bitmap.createBitmap(stitchedWidth, stitchedHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(stitchedBitmap)
+
+        val headers = LazyHeaders.Builder()
+            .addHeader("User-Agent", "HomeyApp/1.0 (${context.packageName})")
+            .build()
+
+        var loadedAny = false
+        for (tx in minTileX..maxTileX) {
+            for (ty in minTileY..maxTileY) {
+                val tileUrl = "https://tile.openstreetmap.org/$zoom/$tx/$ty.png"
+                val glideUrl = GlideUrl(tileUrl, headers)
+                try {
+                    val tileBitmap = Glide.with(context)
+                        .asBitmap()
+                        .load(glideUrl)
+                        .submit()
+                        .get()
+                    if (tileBitmap != null) {
+                        val drawX = ((tx - minTileX) * 256).toFloat()
+                        val drawY = ((ty - minTileY) * 256).toFloat()
+                        canvas.drawBitmap(tileBitmap, drawX, drawY, null)
+                        loadedAny = true
+                    }
+                } catch (e: Exception) {
+                    // Ignore single tile download failure
+                }
+            }
+        }
+
+        if (!loadedAny) return null
+
+        val centerXInStitched = globalPixelX - minTileX * 256.0
+        val centerYInStitched = globalPixelY - minTileY * 256.0
+
+        val cropX = (centerXInStitched - width / 2.0).toInt().coerceIn(0, (stitchedWidth - width).coerceAtLeast(0))
+        val cropY = (centerYInStitched - height / 2.0).toInt().coerceIn(0, (stitchedHeight - height).coerceAtLeast(0))
+
+        val actualWidth = width.coerceAtMost(stitchedWidth - cropX)
+        val actualHeight = height.coerceAtMost(stitchedHeight - cropY)
+
+        return Bitmap.createBitmap(stitchedBitmap, cropX, cropY, actualWidth, actualHeight)
+    }
+
     fun loadStaticStreetView(applicationContext: Context, mLatLng: LatLng) {
         val zoom = 18
         val latRad = Math.toRadians(mLatLng.latitude)
         val xtile = kotlin.math.floor((mLatLng.longitude + 180.0) / 360.0 * (1 shl zoom)).toInt()
         val ytile = kotlin.math.floor((1.0 - Math.log(Math.tan(latRad) + 1.0 / Math.cos(latRad)) / Math.PI) / 2.0 * (1 shl zoom)).toInt()
 
-        val osmTileUrl = "https://tile.openstreetmap.org/$zoom/$xtile/$ytile.png"
         val esriTileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$zoom/$ytile/$xtile"
 
         val headers = LazyHeaders.Builder()
             .addHeader("User-Agent", "HomeyApp/1.0 (${applicationContext.packageName})")
             .build()
 
-        val osmGlideUrl = GlideUrl(osmTileUrl, headers)
         val esriGlideUrl = GlideUrl(esriTileUrl, headers)
-
         val tileTransform = MapMarkerTransformation(mLatLng, zoom, isTile = true)
 
         CoroutineScope(Dispatchers.IO).launch {
@@ -689,14 +749,17 @@ class StepsService : Service() {
                 }
 
                 val mapBitmap = try {
-                    Glide.with(applicationContext)
-                        .asBitmap()
-                        .load(osmGlideUrl)
-                        .override(300, 300)
-                        .transform(tileTransform)
-                        .submit()
-                        .get()
-                } catch (_: Exception) {
+                    val cropped = fetchCenteredMapBitmap(applicationContext, mLatLng, 300, 300, 17)
+                    if (cropped != null) {
+                        MapMarkerTransformation(mLatLng, 17, isTile = false).transform(
+                            Glide.get(applicationContext).bitmapPool,
+                            cropped,
+                            300,
+                            300
+                        )
+                    } else null
+                } catch (e: Exception) {
+                    Log.e("StepsService", "Error loading map bitmap", e)
                     null
                 }
 
@@ -716,15 +779,11 @@ class StepsService : Service() {
                 }
 
                 val remoteViews = RemoteViews(applicationContext.packageName, R.layout.new_app_widget)
-                if (displayStreetBitmap != null) {
-                    remoteViews.setImageViewBitmap(R.id.imgv_street_icon, displayStreetBitmap)
-                }
                 if (mapBitmap != null) {
                     remoteViews.setImageViewBitmap(R.id.imgv_map_icon, mapBitmap)
                 }
 
                 if (NewAppWidget.remoteViews != null) {
-                    if (displayStreetBitmap != null) NewAppWidget.remoteViews?.setImageViewBitmap(R.id.imgv_street_icon, displayStreetBitmap)
                     if (mapBitmap != null) NewAppWidget.remoteViews?.setImageViewBitmap(R.id.imgv_map_icon, mapBitmap)
                     appWidM?.updateAppWidget(newAppWidget, NewAppWidget.remoteViews)
                 } else {
@@ -933,7 +992,7 @@ class MapMarkerTransformation(
     private val zoom: Int,
     private val isTile: Boolean = false
 ) : BitmapTransformation() {
-    override fun transform(
+    public override fun transform(
         pool: BitmapPool,
         toTransform: Bitmap,
         outWidth: Int,
@@ -992,21 +1051,22 @@ class MapMarkerTransformation(
         }
 
         val radius = toTransform.width * 0.06f
+        val headCenterY = markerY - radius * 1.2f
 
         // Draw pin pointer / teardrop shape centered at (markerX, markerY)
         val path = Path().apply {
-            moveTo(markerX - radius, markerY - radius * 0.5f)
-            lineTo(markerX + radius, markerY - radius * 0.5f)
-            lineTo(markerX, markerY + radius * 1.5f)
+            moveTo(markerX - radius * 0.8f, headCenterY)
+            lineTo(markerX + radius * 0.8f, headCenterY)
+            lineTo(markerX, markerY)
             close()
         }
         canvas.drawPath(path, paintPin)
         canvas.drawPath(path, paintBorder)
 
         // Draw head circle
-        canvas.drawCircle(markerX, markerY - radius * 0.5f, radius, paintPin)
-        canvas.drawCircle(markerX, markerY - radius * 0.5f, radius, paintBorder)
-        canvas.drawCircle(markerX, markerY - radius * 0.5f, radius * 0.4f, paintInner)
+        canvas.drawCircle(markerX, headCenterY, radius, paintPin)
+        canvas.drawCircle(markerX, headCenterY, radius, paintBorder)
+        canvas.drawCircle(markerX, headCenterY, radius * 0.4f, paintInner)
 
         return result
     }

@@ -229,30 +229,32 @@
             android:contentDescription="Record Audio" />
 
         <ImageButton
-            android:id="@+id/menu2_imgbtn4"
+            android:id="@+id/menu2_imgbtn_cabfare"
             android:layout_width="50dp"
             android:layout_height="50dp"
             android:layout_margin="10dp"
+            android:src="@drawable/ic_cab_fare"
             android:background="@drawable/rounded_corner_gray"
             android:foreground="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:scaleType="fitXY"
             android:padding="10dp"
-            android:contentDescription="Slot 4" />
+            android:contentDescription="Cab Fare" />
 
         <ImageButton
-            android:id="@+id/menu2_imgbtn5"
+            android:id="@+id/menu2_imgbtn_shoppingcart"
             android:layout_width="50dp"
             android:layout_height="50dp"
             android:layout_margin="10dp"
+            android:src="@drawable/ic_shopping_cart"
             android:background="@drawable/rounded_corner_gray"
             android:foreground="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:scaleType="fitXY"
             android:padding="10dp"
-            android:contentDescription="Slot 5" />
+            android:contentDescription="Shopping Cart" />
 
     </LinearLayout>
     </LinearLayout>

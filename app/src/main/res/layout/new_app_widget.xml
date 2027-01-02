@@ -272,28 +272,16 @@
                     android:gravity="center"
                    />
 
-                <FrameLayout
+                <ImageButton
+                    android:id="@+id/imgv_map_icon"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
-                    <ImageButton
-                        android:id="@+id/imgv_map_icon"
-                        android:background="@drawable/gradient_glass_flat"
-                        android:layout_gravity="center"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:scaleType="fitXY" />
-
-                    <ImageButton
-                        android:id="@+id/imgv_street_icon"
-                        android:background="@drawable/gradient_glass_flat"
-                        android:layout_gravity="start|top"
-                        android:layout_width="@dimen/padding_45"
-                        android:layout_height="@dimen/padding_45"
-                        android:padding="@dimen/padding_5"
-                        android:scaleType="fitXY" />
-
-                </FrameLayout>
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_map_icon_material"
+                    android:clipToOutline="true"
+                    android:contentDescription="Map"
+                    android:scaleType="centerCrop"
+                    tools:ignore="UnusedAttribute,HardcodedText" />
 
 
             </LinearLayout>

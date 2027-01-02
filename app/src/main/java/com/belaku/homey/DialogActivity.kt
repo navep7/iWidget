@@ -38,8 +38,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ListView
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -198,6 +200,8 @@ class DialogActivity : AppCompatActivity() {
     private lateinit var menu2AugmentedMeasurement: ImageButton
     private lateinit var menu2MeasureCalories: ImageButton
     private lateinit var menu2Record: ImageButton
+    private lateinit var menu2CabFare: ImageButton
+    private lateinit var menu2ShoppingCart: ImageButton
     private var foodPhotoUri: Uri? = null
     private val expandedFoodEntries = mutableSetOf<Int>()
 
@@ -382,6 +386,8 @@ class DialogActivity : AppCompatActivity() {
         btnFoodHistoryMode = findViewById(R.id.btn_food_history_mode)
         btnRecalculate = findViewById(R.id.btn_dialog_recalculate)
         menu2Record = findViewById(R.id.menu2_imgbtn_record)
+        menu2CabFare = findViewById(R.id.menu2_imgbtn_cabfare)
+        menu2ShoppingCart = findViewById(R.id.menu2_imgbtn_shoppingcart)
 
          val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
          bluetoothAdapter = bluetoothManager.adapter
@@ -480,6 +486,18 @@ class DialogActivity : AppCompatActivity() {
                 } else {
                     recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
+            }
+        }
+
+        menu2CabFare.setOnClickListener {
+            showInterstitialAdThen {
+                showCabFareSearch()
+            }
+        }
+
+        menu2ShoppingCart.setOnClickListener {
+            showInterstitialAdThen {
+                showShoppingSearch()
             }
         }
 
@@ -2708,6 +2726,10 @@ class DialogActivity : AppCompatActivity() {
     }
 
     private fun showInterstitialAdThen(onAdDismissed: () -> Unit) {
+        if (BuildConfig.DEBUG) {
+            onAdDismissed()
+            return
+        }
 
         makeToast(applicationContext, "loading Ad.. pls Wait!")
         val adRequest = AdRequest.Builder().build()
@@ -2858,6 +2880,333 @@ class DialogActivity : AppCompatActivity() {
 
         btnOk.setOnClickListener {
             finish()
+        }
+    }
+
+    private fun showCabFareSearch() {
+        setFinishOnTouchOutside(false)
+        llMenu.visibility = View.GONE
+        txTitle.text = "Cab Fare Comparison"
+        txTitle.visibility = View.VISIBLE
+
+        edtxDialog.visibility = View.GONE
+        txContent.visibility = View.GONE
+
+        val container = findViewById<LinearLayout>(R.id.ll_activity_container)
+        container.removeAllViews()
+        container.visibility = View.VISIBLE
+
+        val edtxPickup = EditText(this).apply {
+            hint = "Pick Up"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(16, 8, 16, 8) }
+        }
+
+        val edtxDrop = EditText(this).apply {
+            hint = "Drop"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(16, 8, 16, 16) }
+        }
+
+        val prefs = getSharedPreferences("UserPreferences", MODE_PRIVATE)
+        val hasSynced = prefs.getBoolean("has_synced_cab_apps", false)
+
+        val btnSyncApps = Button(this).apply {
+            text = "Sync Installed Cab Apps"
+            visibility = if (hasSynced) View.GONE else View.VISIBLE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setMargins(8, 4, 8, 4)
+            }
+        }
+
+        val listView = ListView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (220 * resources.displayMetrics.density).toInt()
+            ).apply { setMargins(16, 8, 16, 16) }
+        }
+
+        container.addView(edtxPickup)
+        container.addView(edtxDrop)
+        if (!hasSynced) {
+            container.addView(btnSyncApps)
+        }
+        container.addView(listView)
+
+        llButtons.visibility = View.VISIBLE
+        btnOk.visibility = View.VISIBLE
+        btnRecalculate.visibility = View.VISIBLE
+        btnRecalculate.text = "Compare Fares"
+        imgbtnShare.visibility = View.GONE
+        btnCancel.visibility = View.VISIBLE
+
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        val cabPackages = mapOf(
+            "Uber" to "com.ubercab",
+            "Ola" to "com.olacabs.customer",
+            "Rapido" to "com.rapido.passenger",
+            "inDrive" to "com.inDrive",
+            "Namma Yatri" to "in.bpp.nammayatri"
+        )
+
+        btnSyncApps.setOnClickListener {
+            prefs.edit().putBoolean("has_synced_cab_apps", true).apply()
+            btnSyncApps.visibility = View.GONE
+
+            val cabItems = mutableListOf<CabFareItem>()
+            cabItems.add(CabFareItem("📱 Cab Apps Sync Status:", ""))
+            for ((name, pkg) in cabPackages) {
+                val isInstalled = try {
+                    packageManager.getPackageInfo(pkg, 0)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                cabItems.add(CabFareItem("• $name: ${if (isInstalled) "✅ Installed & Synced" else "❌ Not Installed"}", if (isInstalled) pkg else ""))
+            }
+            val adapter = CabFareAdapter(this, cabItems) { item ->
+                if (item.packageName.isNotEmpty()) {
+                    try {
+                        val intent = packageManager.getLaunchIntentForPackage(item.packageName)
+                        if (intent != null) {
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                        } else {
+                            makeToast(applicationContext, "App not installed on device.")
+                        }
+                    } catch (e: Exception) {
+                        makeToast(applicationContext, "Unable to open app: ${e.message}")
+                    }
+                }
+            }
+            listView.adapter = adapter
+            makeToast(applicationContext, "Synced installed cab apps.")
+        }
+
+        btnRecalculate.setOnClickListener {
+            val pickup = edtxPickup.text.toString().trim()
+            val drop = edtxDrop.text.toString().trim()
+            if (pickup.isNotEmpty() && drop.isNotEmpty()) {
+                val pbFoodLoading = findViewById<ProgressBar>(R.id.pb_food_loading)
+                pbFoodLoading?.visibility = View.GONE
+
+                val cabItems = listOf(
+                    CabFareItem("🏍️ Rapido Bike — Check live price & book", "com.rapido.passenger"),
+                    CabFareItem("🛺 Rapido Auto — Check live price & book", "com.rapido.passenger"),
+                    CabFareItem("🛺 Uber Auto — Check live price & book", "com.ubercab"),
+                    CabFareItem("🚗 Uber Go — Check live price & book", "com.ubercab"),
+                    CabFareItem("🚗 Ola Mini — Check live price & book", "com.olacabs.customer"),
+                    CabFareItem("🚙 Ola Prime — Check live price & book", "com.olacabs.customer")
+                )
+
+                val adapter = CabFareAdapter(this@DialogActivity, cabItems) { item ->
+                    bookCabRoute(item.packageName, pickup, drop)
+                }
+                listView.adapter = adapter
+                makeToast(applicationContext, "Select a provider to view live price & book.")
+            } else {
+                makeToast(applicationContext, "Please enter both Pick Up and Drop locations.")
+            }
+        }
+
+        btnOk.setOnClickListener {
+            finish()
+        }
+        btnCancel.setOnClickListener {
+            finish()
+        }
+    }
+
+    private fun bookCabRoute(packageName: String, pickup: String, drop: String) {
+        try {
+            val intent = when (packageName) {
+                "com.ubercab" -> {
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://m.uber.com/ul/?action=setPickup&pickup[nickname]=${Uri.encode(pickup)}&dropoff[nickname]=${Uri.encode(drop)}"))
+                }
+                "com.olacabs.customer" -> {
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://book.olacabs.com/?pickup=${Uri.encode(pickup)}&drop=${Uri.encode(drop)}"))
+                }
+                "com.rapido.passenger" -> {
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://m.rapido.bike/?pickup=${Uri.encode(pickup)}&drop=${Uri.encode(drop)}"))
+                }
+                else -> {
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&origin=${Uri.encode(pickup)}&destination=${Uri.encode(drop)}&travelmode=driving"))
+                }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                intent.setPackage(packageName)
+                startActivity(intent)
+            } catch (e: Exception) {
+                intent.setPackage(null)
+                startActivity(intent)
+            }
+        } catch (e: Exception) {
+            try {
+                val fallbackIntent = packageManager.getLaunchIntentForPackage(packageName)
+                if (fallbackIntent != null) {
+                    fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(fallbackIntent)
+                } else {
+                    val mapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&origin=${Uri.encode(pickup)}&destination=${Uri.encode(drop)}")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(mapIntent)
+                }
+            } catch (ex: Exception) {
+                makeToast(applicationContext, "Unable to open booking: ${ex.message}")
+            }
+        }
+    }
+
+    private fun showShoppingSearch() {
+        setFinishOnTouchOutside(false)
+        llMenu.visibility = View.GONE
+        txTitle.text = "Product Price Comparison"
+        txTitle.visibility = View.VISIBLE
+
+        txContent.visibility = View.VISIBLE
+        txContent.gravity = Gravity.START or Gravity.TOP
+        txContent.movementMethod = ScrollingMovementMethod()
+        txContent.text = "Enter a product name below to search and compare prices across online shopping sites."
+        val contentParams = RelativeLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            addRule(RelativeLayout.BELOW, R.id.tx_dialog_title)
+            setMargins(16, 8, 16, 16)
+        }
+        txContent.layoutParams = contentParams
+
+        edtxDialog.visibility = View.VISIBLE
+        edtxDialog.setText("")
+        edtxDialog.hint = "Enter product name (e.g. Wireless Earbuds)..."
+        val edtxParams = RelativeLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            addRule(RelativeLayout.BELOW, R.id.tx_dialog_content)
+            setMargins(16, 8, 16, 16)
+        }
+        edtxDialog.layoutParams = edtxParams
+
+        llButtons.visibility = View.VISIBLE
+        btnOk.visibility = View.VISIBLE
+        btnRecalculate.visibility = View.VISIBLE
+        btnRecalculate.text = "Search & Compare"
+        imgbtnShare.visibility = View.GONE
+        btnCancel.visibility = View.VISIBLE
+
+        val buttonsParams = RelativeLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            addRule(RelativeLayout.BELOW, R.id.edtx_dialog)
+            addRule(RelativeLayout.CENTER_HORIZONTAL)
+            setMargins(8, 8, 8, 8)
+        }
+        llButtons.layoutParams = buttonsParams
+
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        btnRecalculate.setOnClickListener {
+            val query = edtxDialog.text.toString().trim()
+            if (query.isNotEmpty()) {
+                try {
+                    val searchIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=${Uri.encode("$query price comparison buy online")}")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(searchIntent)
+                    finish()
+                } catch (e: Exception) {
+                    makeToast(applicationContext, "Error opening browser: ${e.message}")
+                }
+            } else {
+                makeToast(applicationContext, "Please enter a product name.")
+            }
+        }
+
+        btnOk.setOnClickListener {
+            finish()
+        }
+        btnCancel.setOnClickListener {
+            finish()
+        }
+    }
+
+    class CabFareItem(
+        val title: String,
+        val packageName: String
+    )
+
+    class CabFareAdapter(
+        context: Context,
+        private val items: List<CabFareItem>,
+        private val onBookClicked: (CabFareItem) -> Unit
+    ) : android.widget.BaseAdapter() {
+
+        override fun getCount(): Int = items.size
+        override fun getItem(position: Int): Any = items[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        @SuppressLint("SetTextI18n")
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val view = convertView ?: LinearLayout(parent?.context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(12, 12, 12, 12)
+                gravity = Gravity.CENTER_VERTICAL
+
+                val tvTitle = TextView(context).apply {
+                    id = View.generateViewId()
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(0, 0, 12, 0)
+                    }
+                    textSize = 13f
+                    setTextColor(android.graphics.Color.WHITE)
+                }
+
+                val btnBook = Button(context).apply {
+                    id = View.generateViewId()
+                    text = "Book"
+                    textSize = 11f
+                    minHeight = 0
+                    minWidth = 0
+                    setPadding(24, 8, 24, 8)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+
+                addView(tvTitle)
+                addView(btnBook)
+            }
+
+            val item = items[position]
+            val ll = view as LinearLayout
+            val tv = ll.getChildAt(0) as TextView
+            val btn = ll.getChildAt(1) as Button
+
+            tv.text = item.title
+            if (item.packageName.isNotEmpty()) {
+                btn.visibility = View.VISIBLE
+                btn.setOnClickListener {
+                    onBookClicked(item)
+                }
+            } else {
+                btn.visibility = View.GONE
+            }
+
+            return view
         }
     }
 

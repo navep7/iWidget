@@ -259,9 +259,6 @@ class NewAppWidget : AppWidgetProvider() {
                 }
             }
         }
-        if (cachedStreetBitmap != null) {
-            remoteViews?.setImageViewBitmap(R.id.imgv_street_icon, cachedStreetBitmap)
-        }
         if (cachedMapBitmap != null) {
             remoteViews?.setImageViewBitmap(R.id.imgv_map_icon, cachedMapBitmap)
         }
@@ -696,11 +693,6 @@ class NewAppWidget : AppWidgetProvider() {
             19,
             streetsIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        remoteViews?.setOnClickPendingIntent(
-            R.id.imgv_street_icon,
-            streetsPendingIntent
         )
 
         remoteViews?.setOnClickPendingIntent(
@@ -2803,7 +2795,6 @@ class NewAppWidget : AppWidgetProvider() {
                         remoteViews = RemoteViews(context.packageName, R.layout.new_app_widget)
                         ensureStacks(context)
                     }
-                    remoteViews?.setImageViewBitmap(R.id.imgv_street_icon, scaledBitmap)
                     if (::newAppWidget.isInitialized) {
                         appWidM.updateAppWidget(newAppWidget, remoteViews)
                         if (isAppWidgetIdsInitialized()) {
